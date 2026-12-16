@@ -1,7 +1,10 @@
+import json
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from fastapi import HTTPException
+from fastapi.encoders import jsonable_encoder
 
 from app.routers import review as review_router
 from app.routers import reviews as reviews_router
@@ -160,6 +163,123 @@ class ReviewEndpointTests(unittest.TestCase):
         ai_review.assert_called_once()
         persist.assert_called_once()
 
+    def test_java_return_book_finding_survives_review_endpoint_serialization(self):
+        body = ReviewRequest(
+            user_id="test-user",
+            project_name="Library Book Management",
+            language="Java",
+            language_confirmed=True,
+            code=(
+                "public class Book {\n"
+                "    private boolean isBorrowed;\n"
+                "    public void returnBook() {\n"
+                "        if (isBorrowed) {\n"
+                "            this.isBorrowed = true;\n"
+                "        }\n"
+                "    }\n"
+                "}\n"
+            ),
+        )
+        ai_result = {
+            "overall_risk": "info",
+            "summary": "No AI findings reported.",
+            "issues": [],
+            "ai_available": True,
+        }
+
+        with (
+            patch.object(review_router, "firebase_available", return_value=True),
+            patch.object(review_router, "get_team_standards_for_user", return_value=[]),
+            patch.object(review_router, "retrieve_relevant_experiences", return_value=[]),
+            patch.object(review_router, "run_ai_review", return_value=ai_result),
+            patch.object(review_router, "memory_status", return_value={"available": False}),
+            patch.object(
+                review_router,
+                "create_code_review",
+                return_value={"id": "java-return-book-review"},
+            ) as persist,
+        ):
+            response = review_router.full_review(body, authenticated_user="test-user")
+
+        finding = next(
+            issue for issue in response.static_issues
+            if issue.title == "Borrowed state remains true after returnBook"
+        )
+        self.assertEqual(response.detected_language, "java")
+        self.assertEqual(response.language_validation_status, "confirmed_ambiguous")
+        self.assertTrue(response.static_supported)
+        self.assertEqual(response.static_metadata["language"], "java")
+        self.assertEqual(finding.line, 5)
+        self.assertEqual(finding.category, "correctness")
+        self.assertLess(response.quality_score["score"], 100)
+        self.assertEqual(response.total_issue_count, 1)
+
+        serialized = jsonable_encoder(response)
+        self.assertEqual(serialized["static_issues"][0]["title"], finding.title)
+        self.assertEqual(
+            persist.call_args.kwargs["review_data"]["static_issues"][0]["title"],
+            finding.title,
+        )
+
+    def test_cpp_guarded_arithmetic_finding_survives_review_endpoint(self):
+        body = ReviewRequest(
+            user_id="test-user",
+            project_name="Reservoir Capacity",
+            language="C++",
+            code=(
+                "#include <iostream>\n"
+                "class Reservoir {\n"
+                "    unsigned int remaining;\n"
+                "public:\n"
+                "    void reduce(unsigned int delta) {\n"
+                "        if (delta > 0 && delta <= this->remaining) {\n"
+                "            this->remaining = delta - this->remaining;\n"
+                "        }\n"
+                "    }\n"
+                "};\n"
+                "int main() { return 0; }\n"
+            ),
+        )
+        ai_result = {
+            "overall_risk": "info",
+            "summary": "No AI findings reported.",
+            "issues": [],
+            "ai_available": True,
+        }
+
+        with (
+            patch.object(review_router, "firebase_available", return_value=True),
+            patch.object(review_router, "get_team_standards_for_user", return_value=[]),
+            patch.object(review_router, "retrieve_relevant_experiences", return_value=[]),
+            patch.object(review_router, "run_ai_review", return_value=ai_result),
+            patch.object(review_router, "memory_status", return_value={"available": False}),
+            patch.object(
+                review_router,
+                "create_code_review",
+                return_value={"id": "cpp-state-update-review"},
+            ) as persist,
+        ):
+            response = review_router.full_review(body, authenticated_user="test-user")
+
+        finding = next(
+            issue for issue in response.static_issues
+            if issue.title == "State update reverses a guarded difference"
+        )
+        self.assertEqual(response.detected_language, "cpp")
+        self.assertTrue(response.static_supported)
+        self.assertEqual(finding.line, 7)
+        self.assertEqual(finding.category, "correctness")
+        self.assertEqual(finding.severity, "warning")
+        self.assertLess(response.quality_score["score"], 100)
+        self.assertEqual(response.total_issue_count, 1)
+
+        serialized = jsonable_encoder(response)
+        self.assertEqual(serialized["static_issues"][0]["title"], finding.title)
+        self.assertEqual(
+            persist.call_args.kwargs["review_data"]["static_issues"][0]["title"],
+            finding.title,
+        )
+
     def test_whitespace_only_code_is_rejected_before_analysis(self):
         self._assert_review_rejected_before_analysis(
             ReviewRequest(
@@ -301,6 +421,7 @@ class ReviewEndpointTests(unittest.TestCase):
         self.assertEqual(review_data["source_code"], body.code)
         self.assertEqual(review_data["user_id"], body.user_id)
         self.assertEqual(review_data["ai_summary"], ai_result["summary"])
+        self.assertEqual(review_data["status"], "completed")
         self.assertEqual(review_data["analysis_status"], "completed")
         self.assertEqual(review_data["total_issue_count"], 0)
         self.assertEqual(saved_review["review_data"]["static_summary"], static_result["summary"])
@@ -310,7 +431,7 @@ class ReviewEndpointTests(unittest.TestCase):
         self.assertEqual(saved_review["review_data"]["feedback"], [])
         self.assertIsNone(saved_review["review_data"]["auto_fix"])
 
-    def test_static_only_review_keeps_findings_out_of_ai_issues_and_counts_once(self):
+    def test_rate_limited_static_review_is_partial_and_keeps_findings(self):
         body = ReviewRequest(
             user_id="test-user",
             project_name="demo",
@@ -338,8 +459,9 @@ class ReviewEndpointTests(unittest.TestCase):
             "issues": [],
             "static_issues": [finding],
             "ai_available": False,
-            "fallback_reason": "Groq timed out.",
-            "failure_category": "timeout",
+            "fallback_reason": "Groq rate limit reached. Retry after approximately 30 seconds.",
+            "failure_category": "rate_limited",
+            "retry_after_at": "2030-01-01T00:00:30+00:00",
         }
         with (
             patch.object(review_router, "firebase_available", return_value=True),
@@ -358,11 +480,15 @@ class ReviewEndpointTests(unittest.TestCase):
 
         review_data = persist.call_args.kwargs["review_data"]
         self.assertFalse(response.ai_available)
+        self.assertEqual(response.ai_failure_category, "rate_limited")
+        self.assertEqual(response.ai_retry_after_at, "2030-01-01T00:00:30+00:00")
         self.assertEqual(response.ai_issues, [])
         self.assertEqual([issue.title for issue in response.static_issues], ["Static finding"])
         self.assertEqual(review_data["ai_issues"], [])
         self.assertEqual(review_data["static_issues"], [finding])
+        self.assertEqual(review_data["status"], "partial")
         self.assertEqual(review_data["analysis_status"], "partial")
+        self.assertEqual(review_data["ai_retry_after_at"], "2030-01-01T00:00:30+00:00")
         self.assertEqual(review_data["total_issue_count"], 1)
         self.assertEqual(review_data["warning_count"], 1)
         self.assertEqual(len(persist.call_args.kwargs["linked_issues"]), 1)
@@ -409,6 +535,7 @@ class ReviewEndpointTests(unittest.TestCase):
         self.assertIsNone(review_data["quality_score"])
         self.assertIsNone(review_data["total_issue_count"])
         self.assertEqual(review_data["static_analysis_error"], "analyzer_error")
+        self.assertEqual(review_data["status"], "failed")
         self.assertEqual(review_data["ai_failure_category"], "response_json")
 
     def test_auto_fix_reanalysis_uses_corrected_source_and_keeps_unresolved_findings(self):
@@ -454,6 +581,226 @@ class ReviewEndpointTests(unittest.TestCase):
         self.assertNotEqual(analyze.call_args.kwargs["code"], source)
         self.assertEqual(response.reanalysis["issues"], [finding])
         self.assertIn("still has selected finding", response.validation["message"])
+
+    def test_salary_review_retries_unused_credential_and_preserves_empty_list_semantics(self):
+        from app.services.code_analyzer import analyze_code
+
+        source = (
+            "def calculate_salary(basic_salary, bonus, deductions=[]):\n"
+            '    password = "admin123"\n'
+            "    temp = basic_salary\n"
+            "\n"
+            "    total_salary = basic_salary + bonus\n"
+            "    final_salary = total_salary - deductions[0]\n"
+            "\n"
+            "    deductions.append(1000)\n"
+            "\n"
+            '    print("Employee salary calculated")\n'
+            "    return final_salary\n"
+            "\n"
+            "salary = calculate_salary(30000, 5000, [2000])\n"
+            'print("Final Salary:", salary)\n'
+        )
+        first_proposal = (
+            "def calculate_salary(basic_salary, bonus, deductions=None):\n"
+            "    import os\n"
+            "    password = os.getenv('ADMIN_PASSWORD')\n"
+            "    if deductions is None:\n"
+            "        deductions = []\n"
+            "\n"
+            "    total_salary = basic_salary + bonus\n"
+            "    final_salary = total_salary - deductions[0]\n"
+            "\n"
+            "    deductions.append(1000)\n"
+            "\n"
+            '    print("Employee salary calculated")\n'
+            "    return final_salary\n"
+            "\n"
+            "salary = calculate_salary(30000, 5000, [2000])\n"
+            'print("Final Salary:", salary)\n'
+        )
+        valid_retry = (
+            "def calculate_salary(basic_salary, bonus, deductions=None):\n"
+            "    if deductions is None:\n"
+            "        deductions = []\n"
+            "\n"
+            "    total_salary = basic_salary + bonus\n"
+            "    deduction = deductions[0] if deductions else 0\n"
+            "    final_salary = total_salary - deduction\n"
+            "\n"
+            "    deductions.append(1000)\n"
+            "\n"
+            '    print("Employee salary calculated")\n'
+            "    return final_salary\n"
+            "\n"
+            "salary = calculate_salary(30000, 5000, [2000])\n"
+            'print("Final Salary:", salary)\n'
+        )
+        static_findings = [
+            {
+                "title": "Hardcoded password assignment",
+                "description": "Possible hardcoded secret detected.",
+                "severity": "critical",
+                "category": "security",
+                "source": "secrets",
+                "line": 2,
+            },
+            {
+                "title": "Mutable default argument",
+                "description": "The default list is shared across calls.",
+                "severity": "warning",
+                "category": "quality",
+                "source": "ast",
+                "line": 1,
+            },
+            {
+                "title": "[W0102] dangerous-default-value",
+                "description": "Dangerous default value [] as argument",
+                "severity": "warning",
+                "category": "quality",
+                "source": "pylint",
+                "line": 1,
+            },
+            {
+                "title": "[W0612] unused-variable",
+                "description": "Unused variable 'temp'",
+                "severity": "warning",
+                "category": "unused",
+                "source": "pylint",
+                "line": 3,
+            },
+        ]
+        index_finding = {
+            "title": "Potential IndexError",
+            "description": "An empty deductions list has no first item.",
+            "recommendation": "Treat an empty deductions list as no deduction.",
+            "severity": "warning",
+            "category": "correctness",
+            "source": "ai",
+            "line": 6,
+        }
+        issues = [*static_findings, index_finding]
+        saved_review = {
+            "static_issues": static_findings,
+            "static_supported": True,
+            "static_metadata": {"has_syntax_error": False},
+        }
+        first_analysis = analyze_code("python", first_proposal)
+        retry_analysis = analyze_code("python", valid_retry)
+        first_validation = reviews_router._fix_validation(
+            issues,
+            {
+                "issues": static_findings,
+                "supported": True,
+                "has_syntax_error": False,
+            },
+            first_analysis,
+            "python",
+            code_changed=True,
+        )
+        self.assertEqual(first_validation["status"], "failed")
+        self.assertEqual(first_validation["introduced_unused_findings"], 1)
+        self.assertIn(
+            "Unused variable 'password'",
+            next(
+                issue["description"]
+                for issue in first_analysis["issues"]
+                if issue["title"] == "[W0612] unused-variable"
+            ),
+        )
+        first_result = {
+            "fixed_code": first_proposal,
+            "changes": [],
+            "summary": "First proposal.",
+            "ai_available": True,
+            "source_language": "python",
+            "target_language": "python",
+            "is_conversion": False,
+        }
+        retry_result = {**first_result, "fixed_code": valid_retry}
+        body = reviews_router.ReviewFixRequest(
+            code=source,
+            language="python",
+            source_language="python",
+            issues=issues,
+        )
+
+        with (
+            patch.object(reviews_router, "_verify_fix_selection_for_review", return_value=saved_review),
+            patch.object(reviews_router, "auto_fix_findings", return_value=first_result),
+            patch.object(reviews_router, "auto_fix_code", return_value=retry_result) as retry_fix,
+            patch.object(reviews_router, "analyze_code", side_effect=[first_analysis, retry_analysis]),
+        ):
+            response = reviews_router.fix_review_route(
+                body,
+                _authenticated_user="test-user",
+            )
+
+        retry_feedback = retry_fix.call_args.kwargs["validation_feedback"]
+        self.assertEqual(retry_fix.call_args.kwargs["code"], source)
+        self.assertIn("[W0612] unused-variable", retry_feedback)
+        self.assertIn("password", retry_feedback)
+        self.assertNotIn("admin123", retry_feedback)
+        self.assertEqual(response.fixed_code, valid_retry)
+        self.assertEqual(response.validation["introduced_findings"], 0)
+        self.assertEqual(response.validation["unresolved_unused_findings"], 0)
+        self.assertNotIn("os.getenv", response.fixed_code)
+        self.assertIn("deductions[0] if deductions else 0", response.fixed_code)
+        self.assertIn("deductions.append(1000)", response.fixed_code)
+
+    def test_bulk_c_autofix_reports_unlocated_findings_as_unmodified(self):
+        source = (
+            "int calculate(int input) {\n"
+            "    int adjusted = input;\n"
+            "    return adjusted;\n"
+            "}\n"
+            "int untouched(void) {\n"
+            "    return 9;\n"
+            "}\n"
+        )
+        corrected = source.replace(
+            "int adjusted = input;", "int adjusted = input + 1;"
+        )
+        findings = [
+            {"title": "Located calculation", "line": 2, "severity": "warning"},
+            {"title": "Unlocated review finding", "line": 0, "severity": "warning"},
+        ]
+        body = reviews_router.ReviewFixRequest(
+            code=source,
+            language="c",
+            source_language="c",
+            issues=findings,
+        )
+        client = Mock()
+        client.chat.completions.create.return_value = SimpleNamespace(choices=[
+            SimpleNamespace(message=SimpleNamespace(content=json.dumps({
+                "corrected_code": "    int adjusted = input + 1;",
+                "changes": [],
+                "summary": "Corrected the calculation.",
+            })))
+        ])
+        with (
+            patch("app.services.auto_fix_service._get_client", return_value=client),
+            patch.object(reviews_router, "analyze_code", return_value={
+                "issues": [],
+                "summary": {"counts": {"total": 0}},
+                "supported": True,
+                "has_syntax_error": False,
+                "language": "c",
+            }),
+        ):
+            response = reviews_router.fix_review_route(
+                body,
+                _authenticated_user="test-user",
+            )
+
+        self.assertEqual(response.fixed_code, corrected)
+        self.assertTrue(response.ai_available)
+        self.assertEqual(response.validation["unmodified_findings_without_regions"], 1)
+        self.assertIn(
+            "without parser-validated source regions were not modified",
+            response.validation["message"],
+        )
 
     def test_review_persists_unsupported_analyzer_metadata_and_message(self):
         body = ReviewRequest(
@@ -610,6 +957,216 @@ class ReviewEndpointTests(unittest.TestCase):
         self.assertEqual(response.original_region, fix_result["original_region"])
         self.assertEqual(response.proposed_region, fix_result["replacement_region"])
         self.assertEqual(response.line_range, {"start": 1, "end": 2})
+
+    def test_java_and_javascript_fix_claims_are_limited_to_reanalysis_results(self):
+        examples = (
+            ("Java", "class Sample { int value = 1; }\n", "class Sample { int value = 2; }\n"),
+            ("JavaScript", "const value = 1;\n", "const value = 2;\n"),
+        )
+        for language, source, corrected in examples:
+            for resolved in (True, False):
+                with self.subTest(language=language, resolved=resolved):
+                    finding = {
+                        "title": "Possible invalid value",
+                        "line": 1,
+                        "severity": "warning",
+                        "category": "correctness",
+                        "source": "tree_sitter",
+                    }
+                    body = reviews_router.ReviewFixRequest(
+                        code=source,
+                        language=language,
+                        source_language=language,
+                        issues=[finding],
+                    )
+                    fix_result = {
+                        "fixed_code": corrected,
+                        "changes": [{
+                            "issue": "MODEL CLAIMED UNVERIFIED CHANGE",
+                            "change": "The model claimed this, but it is not evidence.",
+                        }],
+                        "summary": "MODEL CLAIMED EVERY FINDING WAS FIXED",
+                        "ai_available": True,
+                        "source_language": language,
+                        "target_language": language,
+                        "is_conversion": False,
+                    }
+                    after_issues = [] if resolved else [finding]
+                    with (
+                        patch.object(reviews_router, "auto_fix_finding", return_value=fix_result),
+                        patch.object(
+                            reviews_router,
+                            "analyze_code",
+                            side_effect=[
+                                {
+                                    "issues": [finding],
+                                    "supported": True,
+                                    "has_syntax_error": False,
+                                    "language": language.lower(),
+                                },
+                                {
+                                    "issues": after_issues,
+                                    "supported": True,
+                                    "has_syntax_error": False,
+                                    "language": language.lower(),
+                                },
+                            ],
+                        ) as analyze,
+                    ):
+                        response = reviews_router.fix_review_route(
+                            body, _authenticated_user="test-user"
+                        )
+
+                    self.assertEqual(analyze.call_args.kwargs["language"], language)
+                    self.assertEqual(response.fixed_code, corrected)
+                    self.assertEqual(len(response.proposed_changes), 1)
+                    self.assertEqual(
+                        (
+                            response.proposed_changes[0].line,
+                            response.proposed_changes[0].original,
+                            response.proposed_changes[0].fixed,
+                        ),
+                        (1, source.rstrip("\n"), corrected.rstrip("\n")),
+                    )
+                    self.assertNotIn("MODEL CLAIMED", response.summary)
+                    self.assertNotIn("MODEL CLAIMED", str(response.changes))
+                    if resolved:
+                        self.assertEqual(len(response.changes), 1)
+                        self.assertIn("no longer reported", response.changes[0].change)
+                        self.assertEqual(response.validation["status"], "passed")
+                    else:
+                        self.assertEqual(response.changes, [])
+                        self.assertIn("finding(s) remain", response.summary)
+                        self.assertEqual(response.validation["status"], "failed")
+
+    def test_unchanged_proposal_is_not_reported_as_a_fix(self):
+        source = "const value = 1;\n"
+        finding = {
+            "title": "Possible invalid value",
+            "line": 1,
+            "severity": "warning",
+            "category": "correctness",
+            "source": "tree_sitter",
+        }
+        body = reviews_router.ReviewFixRequest(
+            code=source,
+            language="JavaScript",
+            source_language="JavaScript",
+            issues=[finding],
+        )
+        fix_result = {
+            "fixed_code": source,
+            "changes": [{"issue": "claim", "change": "claimed fix"}],
+            "summary": "Claimed the problem was fixed.",
+            "ai_available": True,
+        }
+        with (
+            patch.object(reviews_router, "auto_fix_finding", return_value=fix_result),
+            patch.object(reviews_router, "analyze_code", return_value={
+                "issues": [finding], "supported": True, "has_syntax_error": False,
+            }),
+        ):
+            response = reviews_router.fix_review_route(
+                body, _authenticated_user="test-user"
+            )
+
+        self.assertEqual(response.fixed_code, source)
+        self.assertEqual(response.changes, [])
+        self.assertEqual(response.proposed_changes, [])
+        self.assertIn("No code changes", response.summary)
+        self.assertEqual(response.validation["status"], "no_changes")
+        self.assertNotIn("was resolved", response.validation["message"].lower())
+
+    def test_selected_finding_absent_from_baseline_is_not_reported_as_resolved(self):
+        source = "const value = 1;\n"
+        corrected = "const value = 2;\n"
+        finding = {
+            "title": "Already resolved finding",
+            "line": 1,
+            "severity": "warning",
+            "category": "correctness",
+            "source": "tree_sitter",
+        }
+        body = reviews_router.ReviewFixRequest(
+            code=source,
+            language="JavaScript",
+            source_language="JavaScript",
+            issues=[finding],
+        )
+        with (
+            patch.object(reviews_router, "auto_fix_finding", return_value={
+                "fixed_code": corrected,
+                "changes": [{"issue": "untrusted claim", "change": "untrusted claim"}],
+                "ai_available": True,
+                "source_language": "JavaScript",
+                "target_language": "JavaScript",
+            }),
+            patch.object(reviews_router, "analyze_code", side_effect=[
+                {"issues": [], "supported": True, "has_syntax_error": False},
+                {"issues": [], "supported": True, "has_syntax_error": False},
+            ]),
+        ):
+            response = reviews_router.fix_review_route(
+                body, _authenticated_user="test-user"
+            )
+
+        self.assertEqual(response.validation["status"], "unverified")
+        self.assertEqual(response.changes, [])
+        self.assertEqual(len(response.proposed_changes), 1)
+        self.assertEqual(response.proposed_changes[0].original, "const value = 1;")
+        self.assertEqual(response.proposed_changes[0].fixed, "const value = 2;")
+        self.assertIn("not present in baseline", response.validation["message"])
+        self.assertNotIn("no longer reported", response.summary)
+
+    def test_stale_review_source_and_finding_selection_are_rejected(self):
+        finding = {
+            "title": "Selected finding",
+            "category": "correctness",
+            "severity": "warning",
+            "line": 1,
+            "source": "tree_sitter",
+        }
+        body = reviews_router.ReviewFixRequest(
+            code="const value = 2;\n",
+            language="JavaScript",
+            source_language="JavaScript",
+            issues=[finding],
+            review_id="review-1",
+        )
+        saved_review = {
+            "author_id": "user-1",
+            "code": "const value = 1;\n",
+            "static_issues": [finding],
+            "ai_issues": [],
+        }
+        with (
+            patch.object(reviews_router, "firebase_available", return_value=True),
+            patch.object(reviews_router, "get_code_review_by_id", return_value=saved_review),
+            patch.object(reviews_router, "auto_fix_finding") as generate,
+        ):
+            with self.assertRaises(HTTPException) as error:
+                reviews_router.fix_review_route(body, _authenticated_user="user-1")
+
+        self.assertEqual(error.exception.status_code, 409)
+        self.assertIn("source no longer matches", error.exception.detail)
+        generate.assert_not_called()
+
+        body.code = saved_review["code"]
+        saved_review["static_issues"] = [{
+            **finding,
+            "title": "Different finding",
+        }]
+        with (
+            patch.object(reviews_router, "firebase_available", return_value=True),
+            patch.object(reviews_router, "get_code_review_by_id", return_value=saved_review),
+            patch.object(reviews_router, "auto_fix_finding") as generate,
+        ):
+            with self.assertRaises(HTTPException) as error:
+                reviews_router.fix_review_route(body, _authenticated_user="user-1")
+
+        self.assertEqual(error.exception.status_code, 409)
+        self.assertIn("does not belong to this review", error.exception.detail)
+        generate.assert_not_called()
 
 
 if __name__ == "__main__":

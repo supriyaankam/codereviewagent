@@ -1,4 +1,5 @@
 import re
+from collections import defaultdict
 from typing import Iterable
 
 from app.analyzers.language_analyzer import literal_assignments, literal_strings
@@ -90,6 +91,40 @@ def _standard_kind(title: str, description: str) -> str:
     return "other"
 
 
+def _duplicate_code_lines(code: str) -> set[int]:
+    lines = code.splitlines()
+    statements = [
+        (line_number, line.strip())
+        for line_number, line in enumerate(lines, 1)
+        if line.strip()
+        and line.strip() not in {"{", "}", "};"}
+        and not line.lstrip().startswith(("#", "//", "/*", "*", "<!--"))
+    ]
+    windows: dict[tuple[str, str, str], list[int]] = defaultdict(list)
+    for offset in range(len(statements) - 2):
+        window = statements[offset:offset + 3]
+        if all(
+            window[index + 1][0] == window[index][0] + 1
+            for index in range(2)
+        ):
+            windows[tuple(statement for _, statement in window)].append(offset)
+
+    duplicated_lines: set[int] = set()
+    for offsets in windows.values():
+        non_overlapping = []
+        for offset in offsets:
+            if all(abs(offset - previous) >= 3 for previous in non_overlapping):
+                non_overlapping.append(offset)
+        if len(non_overlapping) < 2:
+            continue
+        for offset in non_overlapping:
+            duplicated_lines.update(
+                line_number
+                for line_number, _ in statements[offset:offset + 3]
+            )
+    return duplicated_lines
+
+
 def redact_credential_values(code: str) -> str:
     def replace(match: re.Match) -> str:
         value = match.group("quoted") or match.group("bare") or ""
@@ -109,9 +144,21 @@ def redact_credential_values(code: str) -> str:
     redacted = _BEARER_TOKEN.sub(r"\1********", redacted)
     redacted = _COMMON_API_TOKEN.sub("********", redacted)
     redacted = _AWS_ACCESS_KEY.sub("********", redacted)
+
+    def redact_private_key(match: re.Match) -> str:
+        key_type = match.group(1)
+        header = f"-----BEGIN {key_type}-----"
+        footer = f"-----END {key_type}-----"
+        body = match.group(0)[len(header):-len(footer)]
+        masked_body = "".join(
+            character if character in "\r\n" else "*"
+            for character in body
+        )
+        return f"{header}{masked_body}{footer}"
+
     return re.sub(
         r"-----BEGIN ((?:RSA |EC |OPENSSH )?PRIVATE KEY)-----.*?-----END \1-----",
-        r"-----BEGIN \1-----********-----END \1-----",
+        redact_private_key,
         redacted,
         flags=re.DOTALL,
     )
@@ -133,6 +180,7 @@ def analyze_team_standards(
     literals_by_line: dict[int, list[str]] = {}
     for value, line_number in parsed_literals:
         literals_by_line.setdefault(line_number, []).append(value)
+    duplicate_code_lines = _duplicate_code_lines(code)
 
     ordered_standards = sorted(
         standards,
@@ -225,11 +273,9 @@ def analyze_team_standards(
                         why = f"The variable name '{match.group(1)}' is too short to be meaningful."
 
             elif rule_kind == "duplicate_code":
-                line_text = line.strip()
-                if len(line_text) >= 24:
-                    if sum(1 for candidate in code.splitlines() if candidate.strip() == line_text) > 1:
-                        violation = True
-                        why = "The same code appears more than once, indicating duplicated logic."
+                if line_number in duplicate_code_lines:
+                    violation = True
+                    why = "This exact multi-line code block appears more than once."
 
             if not violation:
                 continue

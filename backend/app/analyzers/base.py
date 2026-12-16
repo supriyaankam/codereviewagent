@@ -14,12 +14,14 @@ class Severity(str, Enum):
 
 
 class Category(str, Enum):
-    syntax     = "syntax"
-    security   = "security"
-    quality    = "quality"
-    naming     = "naming"
-    unused     = "unused"
-    complexity = "complexity"
+    syntax      = "syntax"
+    security    = "security"
+    quality     = "quality"
+    naming      = "naming"
+    unused      = "unused"
+    complexity  = "complexity"
+    correctness = "correctness"
+    style       = "style"
 
 
 @dataclass

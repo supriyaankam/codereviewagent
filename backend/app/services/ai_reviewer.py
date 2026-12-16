@@ -1,30 +1,52 @@
 """
-AI reviewer service — powered by Groq.
+AI reviewer service — powered by Groq with Gemini as a backup provider.
 
-Sends static analysis results + source code to the Groq API and parses
-a structured code review.
+Sends static analysis results + source code to the Groq API, falling back
+to Gemini for eligible provider failures or exhausted grounding retries, and
+parses a structured code review.
 
 Security:
-  - API key is read from GROQ_API_KEY environment variable only.
-  - The key is NEVER logged or included in responses.
+  - Provider API keys are read from environment variables only and are
+    NEVER logged or included in responses.
   - Submitted code is NEVER executed — only embedded in a prompt string.
 
 Fallback:
-  - If Groq is unavailable for any reason (no key, auth error, timeout,
-    rate limit, bad response), static findings remain separate from AI findings.
+  - Groq remains primary. Gemini is attempted when Groq is unconfigured,
+    encounters a provider failure, or exhausts grounding retries. Gemini uses
+    the same grounding validation; static findings remain separate if both fail.
 """
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 import json
 import logging
+import math
 import os
 import re
 from typing import Any
 
-from groq import Groq, AuthenticationError, RateLimitError, APIError, APITimeoutError
-from app.analyzers.language_analyzer import source_identifiers
+from groq import (
+    Groq,
+    AuthenticationError,
+    RateLimitError,
+    BadRequestError,
+    APIError,
+    APITimeoutError,
+)
+from google import genai
+from app.analyzers.finding_identity import findings_equivalent
+from app.analyzers.language_analyzer import (
+    _parse_source,
+    extract_statement_region,
+    source_identifiers_by_line,
+)
+from app.services.gemini_diagnostics import (
+    gemini_error_diagnostics,
+    normalize_finish_reason,
+    sanitize_provider_error_message,
+)
 from app.services.team_standard_analyzer import redact_credential_values
 
 logger = logging.getLogger(__name__)
@@ -33,6 +55,7 @@ logger = logging.getLogger(__name__)
 
 RISK_LEVELS     = ("critical", "high", "medium", "low", "info")
 DEFAULT_MODEL   = "openai/gpt-oss-120b"   # most capable model available on this Groq account
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 MAX_TOKENS      = 4096
 TEMPERATURE     = 0.2
 MAX_CODE_CHARS  = 12_000
@@ -44,6 +67,54 @@ _ALLOWED_SOURCES = (
     "ast", "pylint", "bandit", "secrets", "syntax", "tree_sitter", "team_standard", "static", "ai",
 )
 _ALLOWED_CONFIDENCE = ("high", "medium", "low")
+_REVIEW_ISSUE_FIELDS = (
+    "severity", "category", "title", "explanation", "recommendation", "line",
+    "source", "confidence", "beginner_explanation",
+)
+_BEGINNER_FIELDS = ("problem", "cause", "impact", "fix", "example", "concept")
+_RISK_LEVEL_PROMPT = (
+    "The `overall_risk` field MUST be exactly one of: critical, high, medium, low, info."
+)
+_AI_REVIEW_RESPONSE_FORMAT = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "code_review_response",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": {
+                "overall_risk": {"type": "string", "enum": list(RISK_LEVELS)},
+                "summary": {"type": "string"},
+                "issues": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "severity": {"type": "string", "enum": ["critical", "error", "warning", "info"]},
+                            "category": {"type": "string", "enum": list(_ALLOWED_CATEGORIES)},
+                            "title": {"type": "string"},
+                            "explanation": {"type": "string"},
+                            "recommendation": {"type": "string"},
+                            "line": {"type": "integer"},
+                            "source": {"type": "string", "enum": list(_ALLOWED_SOURCES)},
+                            "confidence": {"type": "string", "enum": list(_ALLOWED_CONFIDENCE)},
+                            "beginner_explanation": {
+                                "type": "object",
+                                "properties": {key: {"type": "string"} for key in _BEGINNER_FIELDS},
+                                "required": list(_BEGINNER_FIELDS),
+                                "additionalProperties": False,
+                            },
+                        },
+                        "required": list(_REVIEW_ISSUE_FIELDS),
+                        "additionalProperties": False,
+                    },
+                },
+            },
+            "required": ["overall_risk", "summary", "issues"],
+            "additionalProperties": False,
+        },
+    },
+}
 _SEVERITY_ALIASES = {
     "high": "error",
     "medium": "warning",
@@ -72,7 +143,20 @@ _NON_SYMBOL_REFERENCES = {
     "method", "must", "name", "not", "of", "on", "or", "output", "result",
     "return", "should", "that", "the", "this", "to", "use", "value", "variable",
     "when", "while", "will", "with", "you",
+    "nullptr", "null", "nil", "none", "true", "false", "delete", "new", "free",
+    "malloc", "calloc", "realloc", "sizeof", "pointer", "reference", "dereference",
+    "index", "bounds", "size", "empty", "front", "back", "top", "pop", "push",
+    "int", "char", "bool", "float", "double", "void", "auto", "size_t", "ssize_t",
+    "const", "static", "constexpr", "inline", "virtual", "override", "explicit",
+    "main", "std", "string", "vector", "array", "deque", "list", "map", "set",
+    "cout", "cin", "cerr", "endl", "printf", "scanf", "memcpy", "memset",
 }
+_STRING_LITERAL_NODE_TYPES = {
+    "string", "string_literal", "raw_string_literal",
+    "interpreted_string_literal", "encapsed_string", "line_string_literal",
+}
+_STRING_CONTENT_NODE_TYPES = {"string_content", "string_fragment"}
+_STRING_REFERENCE_PATTERN = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
 
 
 class _InvalidAIResponse(ValueError):
@@ -81,11 +165,18 @@ class _InvalidAIResponse(ValueError):
         reason: str,
         field: str | None = None,
         detail: str | None = None,
+        issue_index: int | None = None,
+        cited_line: int | None = None,
+        citation_line_candidates: tuple[int, ...] = (),
     ):
         super().__init__(reason)
         self.reason = reason
         self.field = field
         self.detail = detail
+        self.issue_index = issue_index
+        self.cited_line = cited_line
+        self.citation_line_candidates = citation_line_candidates
+
 
 # ── System prompt ─────────────────────────────────────────────────────────────
 
@@ -97,6 +188,7 @@ RULES:
 1. Never execute, interpret, or simulate the submitted code.
 2. Respond ONLY with valid JSON — no markdown fences, no prose outside the JSON object.
 3. Be concise, precise, and actionable in every field.
+   The "overall_risk" field MUST be exactly one of: critical, high, medium, low, info.
 4. Do not invent issues that are not supported by the code you can see.
    When naming a function, variable, class, or property in an issue title or explanation,
    quote its exact identifier in backticks.
@@ -112,6 +204,13 @@ RULES:
    Use exactly one of these values, in lowercase.
 10. Use exactly one listed issue category. Map team-standard categories
     general, error-handling, architecture, and performance to quality.
+11. Every issue MUST include every property shown in the output schema. Never omit a
+    property or use null. "beginner_explanation" must contain all six string properties;
+    use an empty string when a beginner explanation detail is not applicable.
+    "line" must be a positive, 1-based line number identifying a nonblank source line directly
+    involved in the finding. Blank lines count when numbering source lines. For a multi-line
+    statement, cite a nonblank line within that same statement and name an exact identifier from
+    the statement in the title or explanation. Do not cite an unrelated line. Do not use 0.
 
 SEVERITY GUIDELINES — use these carefully:
 - "critical": security vulnerabilities, syntax errors, code that will crash at runtime
@@ -137,7 +236,7 @@ If the code is functionally correct, has no security issues, no bugs, and no cra
 
 OUTPUT SCHEMA (strict — no extra keys, no markdown):
 {
-  "overall_risk": "critical|high|medium|low|info",
+  "overall_risk": "exactly one of critical|high|medium|low|info",
   "summary": "<2-4 sentences covering ALL issues found>",
   "issues": [
     {
@@ -146,7 +245,7 @@ OUTPUT SCHEMA (strict — no extra keys, no markdown):
       "title":          "<short descriptive title>",
       "explanation":    "<plain-English explanation of why this is a problem>",
       "recommendation": "<concrete fix, ideally with a short code example>",
-      "line":           <integer, 0 if not line-specific>,
+      "line":           <positive integer identifying a source line>,
       "source":         "<ast|pylint|bandit|secrets|syntax|tree_sitter|team_standard|static|ai>",
       "confidence":     "high|medium|low",
       "beginner_explanation": {
@@ -173,6 +272,22 @@ def _get_client() -> Groq | None:
     # Never log the actual key value
     logger.info("[groq] API key configured")
     return Groq(api_key=api_key)
+
+
+def _get_gemini_client() -> Any | None:
+    """Return a Gemini client or None if the key is not configured."""
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        logger.warning("[gemini] GEMINI_API_KEY is not set — backup review is unavailable.")
+        return None
+    try:
+        return genai.Client(api_key=api_key)
+    except Exception as exc:  # noqa: BLE001
+        logger.error(
+            "[gemini] client initialization failed  error_type=%s",
+            type(exc).__name__,
+        )
+        return None
 
 
 def _rate_limit_diagnostics(exc: RateLimitError) -> tuple[Any, str, str, dict[str, str]]:
@@ -235,6 +350,96 @@ def _rate_limit_diagnostics(exc: RateLimitError) -> tuple[Any, str, str, dict[st
             safe_headers[name] = date_value.isoformat()
 
     return getattr(exc, "status_code", None), provider_error, quota, safe_headers
+
+
+def _sanitize_provider_error_message(
+    message: Any,
+    *,
+    code: str,
+    prompt: str,
+) -> str:
+    return sanitize_provider_error_message(
+        message,
+        source_code=code,
+        prompt=prompt,
+    )
+
+
+def _bad_request_diagnostics(
+    exc: BadRequestError,
+    *,
+    code: str,
+    prompt: str,
+) -> tuple[Any, str, str, str]:
+    body = exc.body if isinstance(exc.body, dict) else {}
+    error_body = body.get("error", body)
+    if not isinstance(error_body, dict):
+        error_body = {}
+
+    def safe_label(value: Any) -> str:
+        if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_.\[\]-]{1,100}", value):
+            return value
+        return "unavailable"
+
+    return (
+        getattr(exc, "status_code", None),
+        safe_label(error_body.get("code")),
+        safe_label(error_body.get("param")),
+        _sanitize_provider_error_message(
+            error_body.get("message"),
+            code=code,
+            prompt=prompt,
+        ),
+    )
+
+
+def _parse_retry_delay(value: str) -> int | None:
+    try:
+        seconds = float(value)
+    except ValueError:
+        try:
+            retry_at = parsedate_to_datetime(value)
+        except ValueError:
+            try:
+                retry_at = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            except ValueError:
+                duration_parts = re.findall(r"(\d+(?:\.\d+)?)([hms])", value, re.IGNORECASE)
+                if not duration_parts or "".join(
+                    f"{amount}{unit}" for amount, unit in duration_parts
+                ).lower() != value.replace(" ", "").lower():
+                    return None
+                units = {"h": 3600, "m": 60, "s": 1}
+                seconds = sum(float(amount) * units[unit.lower()] for amount, unit in duration_parts)
+            else:
+                if retry_at.tzinfo is None:
+                    retry_at = retry_at.replace(tzinfo=timezone.utc)
+                seconds = (retry_at - datetime.now(timezone.utc)).total_seconds()
+        else:
+            if retry_at.tzinfo is None:
+                retry_at = retry_at.replace(tzinfo=timezone.utc)
+            seconds = (retry_at - datetime.now(timezone.utc)).total_seconds()
+    if not math.isfinite(seconds):
+        return None
+    return max(1, math.ceil(seconds))
+
+
+def _rate_limit_retry_seconds(headers: dict[str, str]) -> int | None:
+    retry_after = headers.get("retry-after")
+    if retry_after:
+        retry_delay = _parse_retry_delay(retry_after)
+        if retry_delay is not None:
+            return retry_delay
+    reset_delays = [
+        _parse_retry_delay(headers[name])
+        for name in (
+            "x-ratelimit-reset-requests",
+            "x-ratelimit-reset-tokens",
+            "x-ratelimit-reset",
+        )
+        if headers.get(name)
+    ]
+    valid_delays = [delay for delay in reset_delays if delay is not None]
+    return max(valid_delays) if valid_delays else None
 
 
 # ── Prompt builder ────────────────────────────────────────────────────────────
@@ -325,6 +530,122 @@ Return only the JSON object described in the system prompt.
 """
 
 
+def _run_gemini_review(
+    prompt: str,
+    code: str,
+    language: str,
+    static_issues: list[dict],
+    groq_fallback: dict[str, Any],
+) -> dict[str, Any]:
+    """Try Gemini once, validating its response through the normal review pipeline."""
+    client = _get_gemini_client()
+    if client is None:
+        return groq_fallback
+
+    model = os.getenv("GEMINI_REVIEW_MODEL", "").strip() or DEFAULT_GEMINI_MODEL
+    try:
+        response = client.models.generate_content(
+            model=model,
+            contents=prompt,
+            config={
+                "system_instruction": _SYSTEM_PROMPT,
+                "temperature": TEMPERATURE,
+                "max_output_tokens": MAX_TOKENS,
+                "response_mime_type": "application/json",
+                "response_schema": _gemini_response_schema(
+                    _AI_REVIEW_RESPONSE_FORMAT["json_schema"]["schema"]
+                ),
+            },
+        )
+        candidates = getattr(response, "candidates", None)
+        candidate = candidates[0] if candidates else None
+        finish_reason = normalize_finish_reason(
+            getattr(candidate, "finish_reason", None)
+        )
+        usage = getattr(response, "usage_metadata", None)
+        completion_tokens = getattr(usage, "candidates_token_count", None)
+        if (
+            not isinstance(completion_tokens, int)
+            or isinstance(completion_tokens, bool)
+            or completion_tokens < 0
+        ):
+            completion_tokens = "unavailable"
+        if finish_reason == "MAX_TOKENS":
+            logger.warning(
+                "[gemini] response truncated  model=%s  finish_reason=%s  "
+                "max_tokens=%d  completion_tokens=%s",
+                model,
+                finish_reason,
+                MAX_TOKENS,
+                completion_tokens,
+            )
+            return _fallback(
+                "Gemini returned a truncated response.",
+                static_issues,
+                "gemini_response_truncated",
+            )
+        raw = getattr(response, "text", None)
+        logger.info(
+            "[gemini] response received  model=%s  finish_reason=%s  "
+            "max_tokens=%d  completion_tokens=%s  response_chars=%d",
+            model,
+            finish_reason,
+            MAX_TOKENS,
+            completion_tokens,
+            len(raw) if isinstance(raw, str) else 0,
+        )
+    except Exception as exc:  # noqa: BLE001
+        diagnostics = gemini_error_diagnostics(
+            exc,
+            model=model,
+            source_code=code,
+            prompt=prompt,
+        )
+        logger.error(
+            "[gemini] provider request failed  error_type=%s  model=%s  "
+            "http_status=%s  provider_code=%s  provider_error_code=%s  "
+            "provider_category=%s  message=%s",
+            type(exc).__name__,
+            diagnostics["model"],
+            diagnostics["http_status"],
+            diagnostics["provider_code"],
+            diagnostics["provider_error_code"],
+            diagnostics["provider_category"],
+            diagnostics["message"],
+        )
+        return groq_fallback
+
+    if not isinstance(raw, str) or not raw.strip():
+        logger.warning("[gemini] empty or malformed response")
+        return _fallback(
+            "Gemini returned an empty or malformed response.",
+            static_issues,
+            "gemini_response",
+        )
+
+    try:
+        result = _parse_response(raw, static_issues, code[:MAX_CODE_CHARS], language)
+    except _InvalidAIResponse as exc:
+        logger.warning(
+            "[gemini] invalid response  reason=%s  field=%s  detail=%s",
+            exc.reason,
+            exc.field or "-",
+            exc.detail or "-",
+        )
+        return _fallback(
+            "Gemini returned an invalid response.",
+            static_issues,
+            f"gemini_response_{exc.reason}",
+        )
+
+    logger.info(
+        "[gemini] review complete  issues=%d  overall_risk=%s",
+        len(result.get("issues", [])),
+        result.get("overall_risk"),
+    )
+    return result
+
+
 # ── Main entry point ──────────────────────────────────────────────────────────
 
 def run_ai_review(
@@ -347,18 +668,24 @@ def run_ai_review(
     # Never send literal credential values to the AI provider.
     code = redact_credential_values(code)
 
-    client = _get_client()
-    if client is None:
-        return _fallback(
-            "GROQ_API_KEY is not configured.",
-            static_issues,
-            "not_configured",
-        )
-
     prompt = _build_user_prompt(
         code, language, project_name, static_issues,
         team_standards, memory_experiences,
     )
+    client = _get_client()
+    if client is None:
+        return _run_gemini_review(
+            prompt,
+            code,
+            language,
+            static_issues,
+            _fallback(
+                "GROQ_API_KEY is not configured.",
+                static_issues,
+                "not_configured",
+            ),
+        )
+
     logger.info("[groq] sending request  model=%s  prompt_chars=%d", model, len(prompt))
 
     try:
@@ -371,10 +698,53 @@ def run_ai_review(
                         {"role": "system", "content": _SYSTEM_PROMPT},
                         {"role": "user", "content": retry_prompt},
                     ],
-                    response_format={"type": "json_object"},
+                    response_format=_AI_REVIEW_RESPONSE_FORMAT,
                     temperature=TEMPERATURE,
                     max_tokens=MAX_TOKENS,
                 )
+            except BadRequestError as exc:
+                status_code, provider_code, parameter, message = _bad_request_diagnostics(
+                    exc,
+                    code=code,
+                    prompt=prompt,
+                )
+                if provider_code == "json_validate_failed":
+                    if attempt < MAX_RESPONSE_ATTEMPTS:
+                        logger.warning(
+                            "[groq] response schema rejected  status=%s  "
+                            "provider_code=%s  parameter=%s  message=%s  attempt=%d",
+                            status_code,
+                            provider_code,
+                            parameter,
+                            message,
+                            attempt,
+                        )
+                        retry_prompt = (
+                            f"{prompt}\n\nThe previous response failed schema validation. "
+                            f"{_RISK_LEVEL_PROMPT} "
+                            "Return one complete JSON object. Include every required property "
+                            "on every issue: severity, category, title, explanation, "
+                            "recommendation, line, source, confidence, and beginner_explanation. "
+                            "The beginner_explanation object must include problem, cause, impact, "
+                            "fix, example, and concept as strings; use empty strings when needed. "
+                            "Use a positive integer line number. Do not omit properties or use null."
+                        )
+                        continue
+                    logger.error(
+                        "[groq] response schema validation failed after retry  "
+                        "status=%s  provider_code=%s  parameter=%s  message=%s",
+                        status_code,
+                        provider_code,
+                        parameter,
+                        message,
+                    )
+                    return _fallback(
+                        "Groq could not return a response matching the required review schema after retry.",
+                        static_issues,
+                        "response_schema",
+                    )
+                raise
+            try:
                 choice = response.choices[0]
                 message = choice.message
             except (IndexError, AttributeError, TypeError) as exc:
@@ -398,14 +768,25 @@ def run_ai_review(
             response_content = getattr(message, "content", None)
             content_type = type(response_content).__name__
             raw = response_content if isinstance(response_content, str) else ""
+            usage = getattr(response, "usage", None)
+            completion_tokens = getattr(usage, "completion_tokens", None)
+            if (
+                not isinstance(completion_tokens, int)
+                or isinstance(completion_tokens, bool)
+                or completion_tokens < 0
+            ):
+                completion_tokens = "unavailable"
             logger.info(
                 "[groq] response received  model=%s  response_model=%s  "
-                "finish_reason=%s  content_type=%s  chars=%d  attempt=%d",
+                "finish_reason=%s  content_type=%s  chars=%d  completion_tokens=%s  "
+                "max_tokens=%d  attempt=%d",
                 model,
                 response_model,
                 finish_reason,
                 content_type,
                 len(raw),
+                completion_tokens,
+                MAX_TOKENS,
                 attempt,
             )
             try:
@@ -433,16 +814,53 @@ def run_ai_review(
                 if attempt < MAX_RESPONSE_ATTEMPTS:
                     retry_guidance = (
                         "The previous response was truncated. Keep the summary under 2 sentences, "
-                        "make each issue concise, and omit optional beginner_explanation fields."
+                        "make each issue concise, and include every required property. "
+                        "The beginner_explanation object must include all six string properties; "
+                        "use empty strings when details are not applicable. If no finding can be "
+                        "grounded, return an empty issues array."
                         if exc.reason == "truncated"
                         else _schema_retry_guidance(exc)
                         if exc.reason == "schema"
+                        else _grounding_retry_guidance(exc)
+                        if exc.reason == "ungrounded"
                         else "Your previous response did not conform to the required JSON schema. "
                         "Return one complete JSON object only. Ensure `overall_risk` and `summary` "
                         "are strings and `issues` is an array of fully valid issue objects."
                     )
                     retry_prompt = f"{prompt}\n\n{retry_guidance}"
                     continue
+                if exc.reason == "truncated":
+                    logger.warning(
+                        "[groq] truncated response after retry; trying Gemini fallback"
+                    )
+                    return _run_gemini_review(
+                        f"{retry_prompt}\n\nReturn a complete, concise review. Preserve the "
+                        "blank-line grounding instructions above; include only findings that "
+                        "pass source grounding.",
+                        code,
+                        language,
+                        static_issues,
+                        _fallback(
+                            "Groq returned a truncated response after retry.",
+                            static_issues,
+                            "response_truncated",
+                        ),
+                    )
+                if exc.reason == "ungrounded":
+                    logger.warning(
+                        "[groq] grounding validation failed after retry; trying Gemini fallback"
+                    )
+                    return _run_gemini_review(
+                        f"{prompt}\n\n{_grounding_retry_guidance(exc)}",
+                        code,
+                        language,
+                        static_issues,
+                        _fallback(
+                            "Groq returned an invalid response after retry.",
+                            static_issues,
+                            "response_ungrounded",
+                        ),
+                    )
                 return _fallback(
                     "Groq returned an empty response." if exc.reason == "empty"
                     else "Groq returned an invalid response after retry.",
@@ -460,13 +878,20 @@ def run_ai_review(
 
     except AuthenticationError:
         logger.error("[groq] authentication failed — GROQ_API_KEY is invalid")
-        return _fallback(
-            "Groq authentication failed. Check your GROQ_API_KEY.",
+        return _run_gemini_review(
+            prompt,
+            code,
+            language,
             static_issues,
-            "authentication",
+            _fallback(
+                "Groq authentication failed. Check your GROQ_API_KEY.",
+                static_issues,
+                "authentication",
+            ),
         )
     except RateLimitError as exc:
         status_code, provider_error, quota, headers = _rate_limit_diagnostics(exc)
+        retry_seconds = _rate_limit_retry_seconds(headers)
         logger.error(
             "[groq] rate limit exceeded  status=%s  provider_error=%s  quota=%s  headers=%s",
             status_code,
@@ -474,17 +899,66 @@ def run_ai_review(
             quota,
             headers,
         )
-        return _fallback(
-            "Groq rate limit reached. Please try again in a moment.",
+        retry_message = (
+            f" Retry after approximately {retry_seconds} seconds."
+            if retry_seconds is not None
+            else " Please try again after the provider's limit resets."
+        )
+        return _run_gemini_review(
+            prompt,
+            code,
+            language,
             static_issues,
-            "rate_limited",
+            _fallback(
+                f"Groq rate limit reached.{retry_message}",
+                static_issues,
+                "rate_limited",
+                retry_after_at=(
+                    (datetime.now(timezone.utc) + timedelta(seconds=retry_seconds)).isoformat()
+                    if retry_seconds is not None
+                    else None
+                ),
+            ),
         )
     except APITimeoutError:
         logger.error("[groq] request timed out")
-        return _fallback("Groq request timed out. Please try again.", static_issues, "timeout")
+        return _run_gemini_review(
+            prompt,
+            code,
+            language,
+            static_issues,
+            _fallback("Groq request timed out. Please try again.", static_issues, "timeout"),
+        )
+    except BadRequestError as exc:
+        status_code, provider_code, parameter, message = _bad_request_diagnostics(
+            exc,
+            code=code,
+            prompt=prompt,
+        )
+        logger.error(
+            "[groq] request rejected  status=%s  error_type=%s  "
+            "provider_code=%s  parameter=%s  message=%s",
+            status_code,
+            type(exc).__name__,
+            provider_code,
+            parameter,
+            message,
+        )
+        status_label = f"HTTP {status_code}" if status_code else "HTTP 400"
+        return _fallback(
+            f"Groq rejected the AI review request ({status_label}).",
+            static_issues,
+            "bad_request",
+        )
     except APIError as exc:
         logger.error("[groq] API request failed  error_type=%s", type(exc).__name__)
-        return _fallback("Groq API request failed.", static_issues, "api_error")
+        return _run_gemini_review(
+            prompt,
+            code,
+            language,
+            static_issues,
+            _fallback("Groq API request failed.", static_issues, "api_error"),
+        )
     except Exception as exc:  # noqa: BLE001
         logger.error("[groq] unexpected review error  error_type=%s", type(exc).__name__)
         return _fallback(
@@ -566,6 +1040,24 @@ def _decode_json_object(raw: str) -> dict[str, Any]:
     raise _InvalidAIResponse("json")
 
 
+def _gemini_response_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """Remove JSON Schema keywords unsupported by Gemini's response schema."""
+    unsupported_keywords = {"additionalProperties", "additional_properties"}
+
+    def convert(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {
+                key: convert(nested)
+                for key, nested in value.items()
+                if key not in unsupported_keywords
+            }
+        if isinstance(value, list):
+            return [convert(item) for item in value]
+        return value
+
+    return convert(schema)
+
+
 def _normalize_enum(
     value: Any,
     field: str,
@@ -604,6 +1096,17 @@ def _required_string(
     return value.strip()[:max_length]
 
 
+def _validate_response_fields(
+    record: dict[str, Any],
+    allowed_fields: set[str],
+    field_path: str,
+) -> None:
+    unexpected = record.keys() - allowed_fields
+    if unexpected:
+        field = sorted(unexpected)[0]
+        raise _InvalidAIResponse("schema", f"{field_path}.{field}", "unexpected")
+
+
 def _schema_retry_guidance(error: _InvalidAIResponse) -> str:
     expected = {
         "overall_risk": "one of critical, high, medium, low, or info",
@@ -611,10 +1114,12 @@ def _schema_retry_guidance(error: _InvalidAIResponse) -> str:
         "issues": "an array",
         "severity": "one of critical, error, warning, or info (high/medium/low are accepted aliases)",
         "category": "one of security, quality, naming, unused, complexity, syntax, or style",
-        "line": "a non-negative integer",
+        "line": "a positive integer identifying a source line",
         "source": "one of ast, pylint, bandit, secrets, syntax, tree_sitter, team_standard, static, or ai",
         "confidence": "high, medium, or low",
-        "beginner_explanation": "an object of string fields, or null",
+        "beginner_explanation": (
+            "an object with problem, cause, impact, fix, example, and concept string fields"
+        ),
         "title": "a non-empty string",
         "explanation": "a non-empty string (or use description)",
         "recommendation": "a non-empty string (or use suggested_fix or fix)",
@@ -624,7 +1129,55 @@ def _schema_retry_guidance(error: _InvalidAIResponse) -> str:
     return (
         f"The previous JSON had an invalid field `{error.field or 'unknown'}` "
         f"({error.detail or 'invalid'}). Correct that field: it must be {requirement}. "
+        f"{_RISK_LEVEL_PROMPT} "
+        "Every issue must include severity, category, title, explanation, recommendation, "
+        "line, source, confidence, and beginner_explanation. The beginner_explanation object "
+        "must include problem, cause, impact, fix, example, and concept as strings. "
         "Do not include the rejected value; return one complete JSON object."
+    )
+
+
+def _grounding_retry_guidance(error: _InvalidAIResponse) -> str:
+    issue_label = str(error.issue_index) if error.issue_index is not None else "unknown"
+    line_label = str(error.cited_line) if error.cited_line is not None else "unknown"
+    condition = error.detail or "unresolved grounding condition"
+    if condition == "cited_line_blank":
+        if error.citation_line_candidates:
+            candidate_lines = ", ".join(
+                str(line) for line in error.citation_line_candidates
+            )
+            citation_guidance = (
+                f"Line {line_label} is blank. Candidate nonblank lines in the same "
+                f"parser-bounded statement with a referenced identifier: {candidate_lines}. "
+                "Choose one only if it directly supports the finding; otherwise omit the finding. "
+                "Do not shift the citation automatically."
+            )
+        else:
+            citation_guidance = (
+                f"Line {line_label} is blank, and no safe nonblank citation candidate was found "
+                "in the same parser-bounded statement. Cite a different nonblank line only if it "
+                "directly supports the finding; otherwise omit the finding. Do not shift the "
+                "citation to an adjacent line automatically."
+            )
+        return (
+            "The previous response cited a blank source line "
+            f"(issue index {issue_label}, cited line {line_label}). "
+            f"{citation_guidance} Line numbers are 1-based and blank lines count. "
+            "Keep the summary and issue explanations concise while including all required fields. "
+            "If no finding can be directly grounded, return an empty issues array. "
+            "Return one complete JSON object."
+        )
+    return (
+        "The previous response included a finding that could not be grounded in the submitted source "
+        f"(issue index {issue_label}, cited line {line_label}, condition: {condition}). "
+        "Only report issues directly supported by the source or listed static findings. "
+        "Every finding must use a valid source line number for a nonblank line directly "
+        "involved in the finding. Include an exact identifier from that line in the title or "
+        "explanation. For a multi-line statement, cite a line within that same statement and "
+        "include an exact identifier from that statement. Match identifier spelling exactly as "
+        "it appears in the submitted source. Do not cite an unrelated statement merely because its "
+        "identifiers appear elsewhere, and do not invent identifiers or literal values. "
+        "Omit unsupported AI-only findings, and return one complete JSON object."
     )
 
 
@@ -634,8 +1187,13 @@ def _parse_response(
     code: str,
     language: str,
 ) -> dict[str, Any]:
-    """Parse and strictly validate one complete Groq review object."""
+    """Parse and strictly validate one complete AI review object."""
     data = _decode_json_object(raw)
+    _validate_response_fields(
+        data,
+        {"overall_risk", "summary", "issues"},
+        "response",
+    )
     risk = data.get("overall_risk")
     summary = data.get("summary")
     raw_issues = data.get("issues")
@@ -652,6 +1210,13 @@ def _parse_response(
         item_path = f"issues[{index}]"
         if not isinstance(item, dict):
             raise _InvalidAIResponse("schema", item_path, "type")
+        _validate_response_fields(
+            item,
+            set(_REVIEW_ISSUE_FIELDS)
+            | set(_EXPLANATION_ALIASES)
+            | set(_RECOMMENDATION_ALIASES),
+            item_path,
+        )
         severity = _normalize_enum(
             item.get("severity"),
             f"{item_path}.severity",
@@ -665,29 +1230,38 @@ def _parse_response(
             _CATEGORY_ALIASES,
         )
         line = item.get("line")
-        if isinstance(line, bool) or not isinstance(line, int) or line < 0:
+        if isinstance(line, bool) or not isinstance(line, int) or line < 1:
             raise _InvalidAIResponse("schema", f"{item_path}.line", "type_or_range")
         source = _normalize_enum(
-            item.get("source", "ai"),
+            item.get("source"),
             f"{item_path}.source",
             _ALLOWED_SOURCES,
         )
         confidence = _normalize_enum(
-            item.get("confidence", "medium"),
+            item.get("confidence"),
             f"{item_path}.confidence",
             _ALLOWED_CONFIDENCE,
         )
         beginner = item.get("beginner_explanation")
-        if beginner is None:
-            beginner = {}
         if not isinstance(beginner, dict):
             raise _InvalidAIResponse(
                 "schema",
                 f"{item_path}.beginner_explanation",
-                "type",
+                "missing" if "beginner_explanation" not in item else "type",
             )
-        for key in ("problem", "cause", "impact", "fix", "example", "concept"):
-            if key in beginner and not isinstance(beginner[key], str):
+        _validate_response_fields(
+            beginner,
+            set(_BEGINNER_FIELDS),
+            f"{item_path}.beginner_explanation",
+        )
+        for key in _BEGINNER_FIELDS:
+            if key not in beginner:
+                raise _InvalidAIResponse(
+                    "schema",
+                    f"{item_path}.beginner_explanation.{key}",
+                    "missing",
+                )
+            if not isinstance(beginner[key], str):
                 raise _InvalidAIResponse(
                     "schema",
                     f"{item_path}.beginner_explanation.{key}",
@@ -716,23 +1290,66 @@ def _parse_response(
             "source": source,
             "confidence": confidence,
             "beginner_explanation": {
-                key: beginner.get(key, "")[:500]
-                for key in ("problem", "cause", "impact", "fix", "example", "concept")
+                key: beginner[key].strip()[:500]
+                for key in _BEGINNER_FIELDS
             },
         })
 
-    static_keys = {_finding_key(issue) for issue in static_issues}
-    identifiers = source_identifiers(language, code)
-    if identifiers is not None and any(
-        _finding_key(issue) not in static_keys
-        and not _issue_references_source(issue, code, identifiers)
-        for issue in issues
-    ):
-        raise _InvalidAIResponse("ungrounded")
+    identifiers_by_line = source_identifiers_by_line(language, code)
+    identifiers = (
+        {
+            identifier
+            for line_identifiers in identifiers_by_line.values()
+            for identifier in line_identifiers
+        }
+        if identifiers_by_line is not None
+        else None
+    )
+    if identifiers_by_line is not None and identifiers is not None:
+        string_words_by_line = _source_string_words_by_line(language, code)
+        for issue_index, issue in enumerate(issues):
+            if any(
+                findings_equivalent(issue, static_issue)
+                for static_issue in static_issues
+            ):
+                continue
+            diagnostics = _issue_grounding_diagnostics(
+                issue,
+                code,
+                identifiers,
+                identifiers_by_line.get(issue["line"], set()),
+                string_words_by_line,
+                language=language,
+                identifiers_by_line=identifiers_by_line,
+            )
+            condition = diagnostics["failure_condition"]
+            if condition:
+                logger.warning(
+                    "[groq] grounding rejected  reason=ungrounded  issue_index=%d  "
+                    "cited_line=%d  line_exists=%s  references_exist=%s  "
+                    "reference_count=%d  line_anchor_exists=%s  condition=%s",
+                    issue_index,
+                    issue["line"],
+                    diagnostics["line_exists"],
+                    diagnostics["references_exist"],
+                    diagnostics["reference_count"],
+                    diagnostics["line_anchor_exists"],
+                    condition,
+                )
+                raise _InvalidAIResponse(
+                    "ungrounded",
+                    field=f"issues[{issue_index}]",
+                    detail=condition,
+                    issue_index=issue_index,
+                    cited_line=issue["line"],
+                    citation_line_candidates=diagnostics["citation_line_candidates"],
+                )
 
     ai_issues = []
     for issue in issues:
-        if _finding_key(issue) in static_keys:
+        if any(findings_equivalent(issue, static_issue) for static_issue in static_issues):
+            continue
+        if any(findings_equivalent(issue, previous) for previous in ai_issues):
             continue
         ai_issues.append({**issue, "source": "ai"})
 
@@ -777,45 +1394,192 @@ def _parse_response(
     }
 
 
-def _issue_references_source(
+def _source_string_words_by_line(language: str, code: str) -> dict[int, set[str]]:
+    tree = _parse_source(language, code)
+    if tree is None:
+        return {}
+
+    words_by_line: dict[int, set[str]] = {}
+    nodes = [tree.root_node]
+    while nodes:
+        node = nodes.pop()
+        if node.type in _STRING_CONTENT_NODE_TYPES:
+            literal_parts = [(node.start_point.row + 1, node.text.decode("utf-8", errors="ignore"))]
+        elif node.type in _STRING_LITERAL_NODE_TYPES:
+            descendants = [child for child in _walk_nodes(node) if child != node]
+            content_nodes = [
+                child for child in descendants
+                if child.type in _STRING_CONTENT_NODE_TYPES
+            ]
+            literal_parts = (
+                []
+                if content_nodes
+                else [(node.start_point.row + 1, node.text.decode("utf-8", errors="ignore"))]
+            )
+        else:
+            literal_parts = []
+
+        for start_line, text in literal_parts:
+            for offset, line_text in enumerate(text.splitlines() or [text]):
+                line_words = {
+                    word
+                    for word in _STRING_REFERENCE_PATTERN.findall(line_text)
+                    if word.lower() not in _NON_SYMBOL_REFERENCES
+                }
+                if line_words:
+                    words_by_line.setdefault(start_line + offset, set()).update(line_words)
+        nodes.extend(node.children)
+    return words_by_line
+
+
+def _walk_nodes(node: Any):
+    yield node
+    for child in node.children:
+        yield from _walk_nodes(child)
+
+
+def _issue_grounding_diagnostics(
     issue: dict[str, Any],
     code: str,
     identifiers: set[str],
-) -> bool:
+    line_identifiers: set[str],
+    string_words_by_line: dict[int, set[str]] | None = None,
+    *,
+    language: str | None = None,
+    identifiers_by_line: dict[int, set[str]] | None = None,
+) -> dict[str, Any]:
     lines = code.splitlines()
     line = issue["line"]
-    if line < 0 or line > len(lines):
-        return False
-    if line > 0 and not lines[line - 1].strip():
-        return False
-
+    line_exists = 1 <= line <= len(lines)
+    line_has_code = line_exists and bool(lines[line - 1].strip())
     identifier_pattern = re.compile(r"`([A-Za-z_$][A-Za-z0-9_$]*)\s*(?:\(\s*\))?`")
     call_pattern = re.compile(r"(?<![\w$])([A-Za-z_$][A-Za-z0-9_$]*)\s*\(")
     styled_identifier_pattern = re.compile(
         r"(?<![\w$])([A-Za-z_$][A-Za-z0-9_$]*_[A-Za-z0-9_$]+|"
         r"[a-z][A-Z][A-Za-z0-9_$]*)(?![\w$])"
     )
+    explicit_references: set[str] = set()
+    call_references: set[str] = set()
+    styled_references: set[str] = set()
     for field in ("title", "explanation"):
-        references = set(identifier_pattern.findall(issue[field]))
-        references.update(call_pattern.findall(issue[field]))
-        references.update(styled_identifier_pattern.findall(issue[field]))
-        for reference in references:
-            if (
-                reference.lower() not in _NON_SYMBOL_REFERENCES
-                and reference not in identifiers
-            ):
-                return False
-    return True
+        explicit_references.update(identifier_pattern.findall(issue[field]))
+        call_references.update(call_pattern.findall(issue[field]))
+        styled_references.update(styled_identifier_pattern.findall(issue[field]))
+
+    references = {
+        reference for reference in (
+            explicit_references | call_references | styled_references
+        )
+        if reference.lower() not in _NON_SYMBOL_REFERENCES
+    }
+    string_words_by_line = string_words_by_line or {}
+    all_string_words = {
+        word for line_words in string_words_by_line.values() for word in line_words
+    }
+    literal_references = explicit_references - call_references
+    missing_references = {
+        reference for reference in references
+        if reference not in identifiers
+        and not (
+            reference in literal_references
+            and reference in all_string_words
+        )
+    }
+    line_string_words = string_words_by_line.get(line, set())
+    line_anchor_exists = (
+        not references
+        or bool(references.intersection(line_identifiers))
+        or bool(literal_references.intersection(line_string_words))
+    )
+    citation_line_candidates: list[int] = []
+    if (
+        line_exists
+        and not line_has_code
+        and references
+        and not missing_references
+        and language is not None
+        and identifiers_by_line is not None
+    ):
+        statement_region = extract_statement_region(
+            language,
+            code,
+            line,
+            exclude_definitions=True,
+        )
+        if statement_region is not None:
+            statement_start_line, statement_end_line = statement_region[2:]
+            for candidate_line in range(statement_start_line, statement_end_line + 1):
+                if (
+                    candidate_line == line
+                    or not 1 <= candidate_line <= len(lines)
+                    or not lines[candidate_line - 1].strip()
+                ):
+                    continue
+                candidate_anchor = (
+                    bool(references.intersection(
+                        identifiers_by_line.get(candidate_line, set())
+                    ))
+                    or bool(
+                        literal_references.intersection(
+                            string_words_by_line.get(candidate_line, set())
+                        )
+                    )
+                )
+                if candidate_anchor:
+                    citation_line_candidates.append(candidate_line)
+    if (
+        not line_anchor_exists
+        and line_exists
+        and line_has_code
+        and not missing_references
+        and language is not None
+        and identifiers_by_line is not None
+    ):
+        statement_region = extract_statement_region(language, code, line)
+        if statement_region is not None:
+            statement_start_line, statement_end_line = statement_region[2:]
+            statement_identifiers = {
+                identifier
+                for source_line in range(statement_start_line, statement_end_line + 1)
+                for identifier in identifiers_by_line.get(source_line, set())
+            }
+            line_anchor_exists = bool(references.intersection(statement_identifiers))
+
+    if not line_exists:
+        failure_condition = "cited_line_out_of_range"
+    elif not line_has_code:
+        failure_condition = "cited_line_blank"
+    elif missing_references:
+        failure_condition = "referenced_identifier_not_in_source"
+    elif not line_anchor_exists:
+        failure_condition = "no_referenced_identifier_on_cited_line"
+    else:
+        failure_condition = None
+
+    return {
+        "line_exists": line_exists,
+        "references_exist": not missing_references,
+        "reference_count": len(references),
+        "line_anchor_exists": line_anchor_exists,
+        "failure_condition": failure_condition,
+        "citation_line_candidates": tuple(citation_line_candidates),
+    }
 
 
-def _finding_key(issue: dict[str, Any]) -> tuple[str, int]:
-    title = str(issue.get("title") or "").strip().lower()
-    line = issue.get("line", issue.get("line_number", 0))
-    try:
-        line_number = int(line or 0)
-    except (TypeError, ValueError):
-        line_number = 0
-    return title, line_number
+def _issue_references_source(
+    issue: dict[str, Any],
+    code: str,
+    identifiers: set[str],
+    line_identifiers: set[str],
+    string_words_by_line: dict[int, set[str]] | None = None,
+) -> bool:
+    return _issue_grounding_diagnostics(
+        issue,
+        code,
+        identifiers,
+        line_identifiers,
+        string_words_by_line,
+    )["failure_condition"] is None
 
 
 def _static_risk(static_issues: list[dict]) -> str | None:
@@ -835,6 +1599,7 @@ def _fallback(
     reason: str,
     static_issues: list[dict],
     failure_category: str = "unavailable",
+    retry_after_at: str | None = None,
 ) -> dict[str, Any]:
     """
     Graceful degraded review with static findings kept out of the AI issue list.
@@ -856,4 +1621,5 @@ def _fallback(
         "ai_available":    False,
         "fallback_reason": reason,
         "failure_category": failure_category,
+        "retry_after_at": retry_after_at,
     }

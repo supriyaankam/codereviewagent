@@ -60,6 +60,30 @@ class ReviewRestoreTests(unittest.TestCase):
             result = reviews_router.get_latest_review_route(authenticated_user="user-1")
         self.assertIsNone(result)
 
+    def test_latest_review_includes_partial_results_and_provider_retry_deadline(self):
+        partial = {
+            **self.saved_review,
+            "status": "partial",
+            "analysis_status": "partial",
+            "ai_available": False,
+            "ai_failure_category": "rate_limited",
+            "ai_retry_after_at": "2030-01-01T00:00:30+00:00",
+            "ai_issues": [],
+        }
+        with (
+            patch.object(reviews_router, "firebase_available", return_value=True),
+            patch.object(reviews_router, "get_code_reviews", return_value=[partial]),
+            patch.object(reviews_router, "get_issues_by_review", return_value=[]),
+            patch.object(reviews_router, "get_feedback", return_value=[]),
+        ):
+            result = reviews_router.get_latest_review_route(authenticated_user="user-1")
+
+        restored = ReviewSessionResponse.model_validate(result)
+        self.assertEqual(restored.status, "partial")
+        self.assertEqual(restored.analysis_status, "partial")
+        self.assertEqual(restored.ai_failure_category, "rate_limited")
+        self.assertEqual(restored.ai_retry_after_at, "2030-01-01T00:00:30+00:00")
+
     def test_history_review_is_owner_checked_and_includes_saved_feedback(self):
         feedback = [{"review_id": "review-1", "decision": "accepted"}]
         with (
@@ -596,8 +620,8 @@ class ReviewRestoreTests(unittest.TestCase):
 
     def test_autofix_state_is_saved_only_for_the_review_owner(self):
         proposal = ReviewAutoFixUpdate(
-            original_code="value = 1\n",
-            fixed_code="value = 2\n",
+            original_code=self.saved_review["code"],
+            fixed_code="password = 'fixed'\n",
             changes=[{"issue": "Finding", "change": "Corrected the value."}],
             reanalysis={"issues": [], "supported": True},
             validation={"status": "passed"},
@@ -614,7 +638,10 @@ class ReviewRestoreTests(unittest.TestCase):
                 authenticated_user="user-1",
             )
         self.assertTrue(result["saved"])
-        self.assertEqual(update_review.call_args.args[1]["auto_fix"]["fixed_code"], "value = 2\n")
+        self.assertEqual(
+            update_review.call_args.args[1]["auto_fix"]["fixed_code"],
+            "password = 'fixed'\n",
+        )
         self.assertTrue(update_review.call_args.args[1]["auto_fix"]["accepted"])
 
         with (
@@ -629,6 +656,29 @@ class ReviewRestoreTests(unittest.TestCase):
                     authenticated_user="another-user",
                 )
         self.assertEqual(error.exception.status_code, 404)
+        update_review.assert_not_called()
+
+    def test_noop_autofix_cannot_be_saved_as_an_accepted_correction(self):
+        source = self.saved_review["code"]
+        no_op = ReviewAutoFixUpdate(
+            original_code=source,
+            fixed_code=source,
+            accepted=True,
+        )
+        with (
+            patch.object(reviews_router, "firebase_available", return_value=True),
+            patch.object(reviews_router, "get_code_review_by_id", return_value=self.saved_review),
+            patch.object(reviews_router, "update_code_review") as update_review,
+        ):
+            with self.assertRaises(HTTPException) as error:
+                reviews_router.update_review_autofix_route(
+                    review_id="review-1",
+                    body=no_op,
+                    authenticated_user="user-1",
+                )
+
+        self.assertEqual(error.exception.status_code, 409)
+        self.assertIn("no-change proposal", error.exception.detail)
         update_review.assert_not_called()
 
 

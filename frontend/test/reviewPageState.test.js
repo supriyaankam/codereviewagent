@@ -10,7 +10,10 @@ import {
   createReviewRequest,
   createEmptyReviewSession,
   findingIdentity,
+  getProposedChangePresentation,
   getReviewPageMode,
+  isFixReanalysisClean,
+  prepareAutoFixForSource,
 } from '../src/utils/reviewPageState.js';
 
 const originalFetch = globalThis.fetch;
@@ -147,6 +150,99 @@ test('accepted Auto-Fix submits updated source and retains only fresh findings',
     result.auto_fix.ineffective_finding_keys,
     [findingIdentity(stillPresent)],
   );
+});
+
+test('Auto-Fix is not shown as clean when re-analysis did not verify the selected fix', () => {
+  const base = {
+    reanalysis: { supported: true, issues: [] },
+    validation: { status: 'partial', message: 'The finding could not be independently checked.' },
+  };
+
+  assert.equal(isFixReanalysisClean(base), false);
+  assert.equal(isFixReanalysisClean({
+    ...base,
+    validation: { status: 'passed' },
+  }), true);
+  assert.equal(isFixReanalysisClean({
+    ...base,
+    reanalysis: { supported: true, issues: [{ title: 'Remaining issue' }] },
+    validation: { status: 'passed' },
+  }), false);
+});
+
+test('proposed change hunks remain distinct from independently verified fixes', () => {
+  const hunk = {
+    line: 2,
+    original: 'value = 0',
+    fixed: 'value = 1',
+    reason: 'Derived from the exact source diff.',
+  };
+  const presentation = getProposedChangePresentation({
+    proposed_changes: [hunk],
+    changes: [],
+  });
+
+  assert.equal(presentation.count, 1);
+  assert.deepEqual(presentation.hunks, [hunk]);
+  assert.equal(presentation.hunks[0].line, 2);
+  assert.equal(presentation.hunks[0].original, 'value = 0');
+  assert.equal(presentation.hunks[0].fixed, 'value = 1');
+  assert.equal(presentation.verificationInconclusive, true);
+
+  assert.equal(getProposedChangePresentation({
+    proposed_changes: [hunk],
+    changes: [{ issue: 'Resolved finding', change: 'Verified by analysis.' }],
+  }).verificationInconclusive, false);
+});
+
+test('identical saved Auto-Fix is shown as no changes and cannot claim validation passed', () => {
+  const source = 'value = 1\n';
+  const prepared = prepareAutoFixForSource({
+    original_code: 'value = 0\n',
+    fixed_code: source,
+    changes: [{ issue: 'Old finding', change: 'Old correction' }],
+    proposed_changes: [{
+      line: 1,
+      original: 'value = 0',
+      fixed: 'value = 1',
+      reason: 'Stale proposal.',
+    }],
+    change_count: 1,
+    accepted: true,
+    validation: { status: 'passed', message: 'Old source validation.' },
+  }, source);
+
+  assert.equal(prepared.no_changes, true);
+  assert.equal(prepared.already_applied, true);
+  assert.deepEqual(prepared.changes, []);
+  assert.deepEqual(prepared.proposed_changes, []);
+  assert.equal(prepared.change_count, 0);
+  assert.equal(prepared.validation.status, 'no_changes');
+  assert.equal(prepared.validation.passed, false);
+  assert.doesNotMatch(prepared.validation.message, /resolved/i);
+});
+
+test('stale saved Auto-Fix from a different source version is not actionable', () => {
+  const prepared = prepareAutoFixForSource({
+    original_code: 'old source\n',
+    fixed_code: 'old correction\n',
+    accepted: false,
+  }, 'new source\n');
+
+  assert.equal(prepared, null);
+});
+
+test('genuine source-changing proposal remains available for review', () => {
+  const prepared = prepareAutoFixForSource({
+    original_code: 'value = 0\n',
+    fixed_code: 'value = 1\n',
+    changes: [{ issue: 'Bad value', change: 'Corrected value' }],
+    accepted: false,
+  }, 'value = 0\n');
+
+  assert.equal(prepared.no_changes, false);
+  assert.equal(prepared.original_code, 'value = 0\n');
+  assert.equal(prepared.fixed_code, 'value = 1\n');
 });
 
 test('ambiguous language confirmation is sent only after explicit confirmation', () => {

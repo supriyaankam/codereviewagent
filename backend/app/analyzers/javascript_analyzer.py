@@ -224,6 +224,11 @@ def _declare(scope: _Scope, node: Node | None, binding_nodes: set[tuple[str, int
         binding_nodes.add(_key(binding))
 
 
+def _function_parameters(node: Node) -> Node | None:
+    parameters = node.child_by_field_name("parameters")
+    return parameters if parameters is not None else node.child_by_field_name("parameter")
+
+
 def _import_bindings(node: Node, scope: _Scope, binding_nodes: set[tuple[str, int, int]]) -> None:
     clause = next((child for child in node.named_children if child.type == "import_clause"), None)
     if clause is None:
@@ -296,7 +301,7 @@ def _build_scopes(
                     binding_nodes.add(_key(node.child_by_field_name("name")))
 
         if node.type in _FUNCTION_TYPES:
-            _declare(scope, node.child_by_field_name("parameters"), binding_nodes)
+            _declare(scope, _function_parameters(node), binding_nodes)
 
         for child in node.named_children:
             visit(child, scope)
@@ -609,7 +614,63 @@ def _check_accumulation_assignments(
     return issues
 
 
-def _check_null_property_access(root: Node) -> list[Issue]:
+def _known_const_nulls(
+    root: Node,
+    node_scopes: dict[tuple[str, int, int], _Scope],
+) -> list[tuple[str, _Scope, int]]:
+    known = []
+    for declaration in _descendants(root):
+        if (
+            declaration.type != "variable_declarator"
+            or _declaration_kind(declaration) != "const"
+        ):
+            continue
+        name = declaration.child_by_field_name("name")
+        value = _unwrap_parentheses(declaration.child_by_field_name("value"))
+        scope = node_scopes.get(_key(declaration))
+        if (
+            name is not None
+            and name.type == "identifier"
+            and value is not None
+            and value.type == "null"
+            and scope is not None
+        ):
+            known.append((_text(name), scope, declaration.start_byte))
+    return known
+
+
+def _is_definitely_null(
+    expression: Node | None,
+    node_scopes: dict[tuple[str, int, int], _Scope],
+    known_nulls: list[tuple[str, _Scope, int]],
+) -> bool:
+    expression = _unwrap_parentheses(expression)
+    if expression is None:
+        return False
+    if expression.type == "null":
+        return True
+    if expression.type != "identifier":
+        return False
+
+    scope: _Scope | None = node_scopes.get(_key(expression))
+    name = _text(expression)
+    while scope is not None and name not in scope.names:
+        scope = scope.parent
+    if scope is None:
+        return False
+    return any(
+        known_name == name
+        and known_scope is scope
+        and declaration_start < expression.start_byte
+        for known_name, known_scope, declaration_start in known_nulls
+    )
+
+
+def _check_null_property_access(
+    root: Node,
+    node_scopes: dict[tuple[str, int, int], _Scope],
+) -> list[Issue]:
+    known_nulls = _known_const_nulls(root, node_scopes)
     issues = []
     for access in _descendants(root):
         if access.type not in {"member_expression", "subscript_expression"}:
@@ -617,13 +678,13 @@ def _check_null_property_access(root: Node) -> list[Issue]:
         if access.child_by_field_name("optional_chain") is not None:
             continue
         object_node = access.child_by_field_name("object")
-        if object_node is None or object_node.type != "null":
+        if not _is_definitely_null(object_node, node_scopes, known_nulls):
             continue
         issues.append(_issue(
             title="Property access on null",
             description=(
-                "This access uses a null literal as the object and will throw a "
-                "TypeError when evaluated."
+                "This access uses a null literal or a const binding initialized to null "
+                "as the object and will throw a TypeError when evaluated."
             ),
             recommendation=(
                 "Check that the value is non-null before accessing its property, or use "
@@ -747,6 +808,50 @@ def _string_index_issue(index_node: Node, length: int, index: int) -> Issue:
         ),
         line=index_node.start_point.row + 1,
     )
+
+
+def _literal_array_length(node: Node | None) -> int | None:
+    node = _unwrap_parentheses(node)
+    if node is None or node.type != "array":
+        return None
+    elements = [child for child in node.named_children if child.type != "comment"]
+    if any(element.type == "spread_element" for element in elements):
+        return None
+    commas = [
+        child for child in node.children
+        if not child.is_named and _text(child) == ","
+    ]
+    trailing_comma = bool(
+        node.children
+        and not node.children[-1].is_named
+        and _text(node.children[-1]) == ","
+    )
+    effective_commas = len(commas) - int(trailing_comma)
+    if effective_commas != max(0, len(elements) - 1):
+        return None
+    return len(elements)
+
+
+def _check_array_literal_indexes(root: Node) -> list[Issue]:
+    issues = []
+    for access in _descendants(root):
+        if access.type != "subscript_expression":
+            continue
+        length = _literal_array_length(access.child_by_field_name("object"))
+        index_node = access.child_by_field_name("index")
+        index = _constant_integer(index_node)
+        if length is None or index is None or 0 <= index < length:
+            continue
+        issues.append(_issue(
+            title="Array index may be out of range",
+            description=(
+                f"Index {index} is outside this array literal's valid range "
+                f"0 through {length - 1}."
+            ),
+            recommendation="Use an index within the array's bounds or verify the array length first.",
+            line=access.start_point.row + 1,
+        ))
+    return issues
 
 
 def _check_string_indexes(
@@ -1232,7 +1337,8 @@ def analyze_javascript(code: str) -> list[Issue]:
         *_check_assignment_conditions(root),
         *_check_loop_boundaries(root),
         *_check_accumulation_assignments(root, node_scopes),
-        *_check_null_property_access(root),
+        *_check_null_property_access(root, node_scopes),
+        *_check_array_literal_indexes(root),
         *_check_string_indexes(root, node_scopes),
         *_check_average_division(root, node_scopes),
         *_check_insufficient_balance_deductions(root),

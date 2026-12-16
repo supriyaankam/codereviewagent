@@ -10,13 +10,19 @@ from __future__ import annotations
 import logging
 
 from app.analyzers.base import Issue, Severity, Category
-from app.analyzers.language_analyzer import check_language_syntax
+from app.analyzers.finding_identity import FindingIdentity, finding_identity
+from app.analyzers.language_analyzer import (
+    canonical_language,
+    check_language_syntax,
+    parser_cache_scope,
+)
 from app.analyzers.python_analyzer import (
     check_syntax,
     run_ast_analysis,
     run_pylint_analysis,
 )
 from app.analyzers.javascript_analyzer import analyze_javascript
+from app.analyzers.cpp_analyzer import analyze_cpp
 from app.analyzers.tree_sitter_semantic_analyzer import analyze_tree_sitter_semantics
 from app.analyzers.tree_sitter_value_tracker import analyze_tree_sitter_value_tracking
 from app.analyzers.security_analyzer import (
@@ -58,19 +64,23 @@ def _build_summary(issues: list[Issue]) -> dict:
 
 def _deduplicate(issues: list[Issue]) -> list[Issue]:
     """
-    Remove duplicate issues that share the same (title, line) pair.
+    Remove exact duplicate findings while preserving separate same-line issues.
     Keeps the highest-severity copy.
     """
-    seen: dict[tuple, Issue] = {}
+    seen: dict[FindingIdentity, Issue] = {}
+    unidentifiable: list[Issue] = []
     for issue in issues:
-        key = (issue.title, issue.line)
+        key = finding_identity(issue)
+        if key is None:
+            unidentifiable.append(issue)
+            continue
         if key not in seen:
             seen[key] = issue
         else:
             existing = seen[key]
             if _SEVERITY_ORDER.get(issue.severity, 99) < _SEVERITY_ORDER.get(existing.severity, 99):
                 seen[key] = issue
-    return list(seen.values())
+    return [*seen.values(), *unidentifiable]
 
 
 def _prefer_team_standard_findings(issues: list[Issue]) -> list[Issue]:
@@ -115,6 +125,12 @@ def _team_standard_issues(language: str, code: str, standards: list[dict]) -> li
 
 
 def analyze_code(language: str, code: str, team_standards: list[dict] | None = None) -> dict:
+    """Analyze source while reusing parser output only for this analysis call."""
+    with parser_cache_scope():
+        return _analyze_code(language, code, team_standards)
+
+
+def _analyze_code(language: str, code: str, team_standards: list[dict] | None = None) -> dict:
     """
     Run all applicable analysis passes for the given language.
     Code is NEVER executed — only parsed and inspected statically.
@@ -137,7 +153,8 @@ def analyze_code(language: str, code: str, team_standards: list[dict] | None = N
             }
         }
     """
-    lang = language.strip().lower()
+    requested_language = language.strip().lower()
+    lang = canonical_language(requested_language) or requested_language
 
     logger.info("[analyzer] language=%s  code_length=%d chars", lang, len(code))
 
@@ -150,7 +167,11 @@ def analyze_code(language: str, code: str, team_standards: list[dict] | None = N
             else []
         )
         value_tracking_issues = (
-            analyze_tree_sitter_value_tracking(lang, code)
+            analyze_tree_sitter_value_tracking(
+                lang,
+                code,
+                include_unused_assignments=True,
+            )
             if syntax_issues == []
             else []
         )
@@ -159,13 +180,19 @@ def analyze_code(language: str, code: str, team_standards: list[dict] | None = N
             if lang in {"javascript", "js"} and not syntax_issues
             else []
         )
-        standard_issues = _team_standard_issues(language, code, team_standards or [])
+        cpp_issues = (
+            analyze_cpp(code)
+            if lang in {"cpp", "c++"} and not syntax_issues
+            else []
+        )
+        standard_issues = _team_standard_issues(lang, code, team_standards or [])
         issues = [
             *(syntax_issues or []),
             *secret_issues,
             *semantic_issues,
             *value_tracking_issues,
             *javascript_issues,
+            *cpp_issues,
             *standard_issues,
         ]
         issues = _deduplicate(issues)
@@ -173,12 +200,17 @@ def analyze_code(language: str, code: str, team_standards: list[dict] | None = N
         issues.sort(key=lambda issue: (_SEVERITY_ORDER.get(issue.severity, 99), issue.line))
         supported = syntax_issues is not None
         is_javascript = lang in {"javascript", "js"}
+        is_cpp = lang in {"cpp", "c++"}
         message = (
             (
                 "Parser-backed syntax validation and conservative JavaScript semantic checks, "
                 "literal credential checks, and enabled team standards are available; general "
                 "vulnerability and lint analysis are not configured."
                 if is_javascript else
+                "Parser-backed syntax validation, conservative C++ correctness and runtime checks, "
+                "literal credential checks, and enabled team standards are available for C++; "
+                "broader vulnerability and lint analysis are not configured."
+                if is_cpp else
                 f"Parser-backed syntax validation, conservative division/remainder-by-zero checks, "
                 f"literal credential checks, and enabled team standards are available for {language}; "
                 "broader semantic, vulnerability, and lint analysis are not configured."
@@ -272,7 +304,7 @@ def analyze_code(language: str, code: str, team_standards: list[dict] | None = N
 
     # ── Post-process ──────────────────────────────────────────────────────
     if team_standards:
-        issues.extend(_team_standard_issues(language, code, team_standards))
+        issues.extend(_team_standard_issues(lang, code, team_standards))
 
     issues = _deduplicate(issues)
 

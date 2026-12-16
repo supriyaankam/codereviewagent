@@ -224,6 +224,56 @@ def _numeric_parts(
     return None
 
 
+def compare_numeric_values(
+    left: AbstractValue,
+    right: AbstractValue,
+    operator: str,
+    language: str,
+) -> bool | None:
+    """Compare exact abstract numeric values using supported language semantics."""
+    if operator not in {"==", "!=", "===", "!==", "<", "<=", ">", ">="}:
+        return None
+    left_parts = _numeric_parts(left)
+    right_parts = _numeric_parts(right)
+    if left_parts is None or right_parts is None:
+        return None
+    if not _value_is_exact(left) or not _value_is_exact(right):
+        return None
+
+    left_value, left_kind = left_parts
+    right_value, right_kind = right_parts
+    normalized_language = _ALIASES.get(language.strip().lower(), language.strip().lower())
+
+    if normalized_language in {"kotlin", "rust"} and left_kind != right_kind:
+        return None
+
+    if operator in {"===", "!=="}:
+        if normalized_language in {"javascript", "typescript"}:
+            left_type = "bigint" if left_kind == NumericKind.BIG_INTEGER else "number"
+            right_type = "bigint" if right_kind == NumericKind.BIG_INTEGER else "number"
+        elif normalized_language == "php":
+            left_type = left_kind
+            right_type = right_kind
+        else:
+            return None
+        if left_type != right_type:
+            return operator == "!=="
+        operator = "==" if operator == "===" else "!="
+
+    comparisons = {
+        "==": lambda: left_value == right_value,
+        "!=": lambda: left_value != right_value,
+        "<": lambda: left_value < right_value,
+        "<=": lambda: left_value <= right_value,
+        ">": lambda: left_value > right_value,
+        ">=": lambda: left_value >= right_value,
+    }
+    try:
+        return comparisons[operator]()
+    except (DecimalException, TypeError):
+        return None
+
+
 def _value_is_exact(value: AbstractValue) -> bool:
     return not isinstance(value, Constant) or value.exact
 

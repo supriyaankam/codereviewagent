@@ -844,6 +844,11 @@ def analyze_project_files(
     reset: bool = False,
     selected_file_indices: list[int] | None = None,
 ) -> dict[str, Any]:
+    from app.analyzers.finding_identity import (
+        FindingIdentity,
+        finding_identity,
+        findings_equivalent,
+    )
     from app.services.ai_reviewer import run_ai_review
     from app.services.code_analyzer import analyze_code
     from app.services.firebase_service import firebase_available, get_team_standards_for_user
@@ -998,23 +1003,37 @@ def analyze_project_files(
                 static_issues=static_issues_for_ai,
             )
             ai_issues = ai_result.get("issues", [])
-            combined: dict[tuple[str, int], dict[str, Any]] = {}
+            combined: dict[FindingIdentity, dict[str, Any]] = {}
+            unidentifiable_issues = []
+            aggregated_issues = []
             for issue in [*static_issues, *ai_issues]:
-                key = (
-                    str(issue.get("title", "")).strip().lower(),
-                    int(issue.get("line") or 0),
-                )
+                if str(issue.get("source", "")).lower() == "ai":
+                    ai_with_path = {**issue, "file_path": file_info["path"]}
+                    if any(
+                        findings_equivalent(
+                            ai_with_path,
+                            {**existing, "file_path": file_info["path"]},
+                        )
+                        for existing in aggregated_issues
+                    ):
+                        continue
+                key = finding_identity(issue, file_path=file_info["path"])
+                if key is None:
+                    unidentifiable_issues.append(issue)
+                    aggregated_issues.append(issue)
+                    continue
                 current = combined.get(key)
                 if current is None or (
                     current.get("source") == "ai"
                     and issue.get("source") != "ai"
                 ):
                     combined[key] = issue
+                aggregated_issues.append(issue)
             result = {
                 "file_index": index,
                 "path": file_info["path"],
                 "language": language,
-                "issues": list(combined.values()),
+                "issues": [*combined.values(), *unidentifiable_issues],
                 "static_issues": static_issues,
                 "ai_issues": ai_issues,
                 "ai_available": ai_result.get("ai_available", False),
@@ -1137,6 +1156,7 @@ def project_quality_score(upload_id: str, owner_id: str) -> dict[str, Any]:
                 "code": code,
                 "static_issues": result["static_issues"],
                 "ai_issues": result["ai_issues"],
+                "ai_available": result.get("ai_available", False),
             }
 
     if not analysis_state.get("results"):
@@ -1179,7 +1199,12 @@ def create_fix_suggestion(
     file_index: int,
     issue_index: int,
 ) -> dict[str, Any]:
-    from app.services.auto_fix_service import auto_fix_finding
+    from app.services.auto_fix_service import (
+        auto_fix_finding,
+        calculate_change_hunks,
+        compare_static_findings,
+        static_finding_key,
+    )
     from app.services.code_analyzer import analyze_code
     from app.services.firebase_service import firebase_available, get_team_standards_for_user
 
@@ -1221,6 +1246,7 @@ def create_fix_suggestion(
         issue=issue,
         filename=file_info["path"],
         finding_id=finding_id,
+        allow_invalid_preview=True,
     )
     if not proposal.get("ai_available"):
         raise ProjectUploadError(
@@ -1265,7 +1291,14 @@ def create_fix_suggestion(
             503,
         ) from exc
     static_source = str(issue.get("source", "")).strip().lower() not in {"", "ai"}
-    validation_supported = bool(after_check.get("supported") and static_source)
+    before_supported = before_check.get("supported") is True
+    after_supported = after_check.get("supported") is True
+    syntax_valid = proposal.get("syntax_valid")
+    validation_supported = bool(
+        before_supported
+        and after_supported
+        and static_source
+    )
     before_severe = sum(
         issue.get("severity") in {"critical", "error"}
         for issue in before_check.get("issues", [])
@@ -1274,29 +1307,91 @@ def create_fix_suggestion(
         issue.get("severity") in {"critical", "error"}
         for issue in after_check.get("issues", [])
     )
-    target_issue_remains = any(
-        str(candidate.get("title", "")).strip().lower()
-        == str(issue.get("title", "")).strip().lower()
-        and candidate.get("severity") == issue.get("severity")
-        for candidate in after_check.get("issues", [])
+    comparison = compare_static_findings(
+        before_check.get("issues", []),
+        after_check.get("issues", []),
     )
+    target_issue_present_before = any(
+        static_finding_key(candidate) == static_finding_key(issue)
+        for candidate in before_check.get("issues", [])
+        if isinstance(candidate, dict)
+    )
+    target_issue_remains = any(
+        static_finding_key(candidate) == static_finding_key(issue)
+        for candidate in after_check.get("issues", [])
+        if isinstance(candidate, dict)
+    )
+    changed = proposed_code != code
     validation_passed = (
         after_severe <= before_severe
+        and comparison["introduced_findings"] == 0
+        and target_issue_present_before
         and not target_issue_remains
-    ) if validation_supported else None
+        and syntax_valid is not False
+    ) if validation_supported and changed else None
+    validation_status = (
+        "passed"
+        if validation_passed is True
+        else "no_changes"
+        if not changed
+        else "failed"
+        if validation_supported
+        else "unverified"
+    )
+    if not changed:
+        if validation_supported and not target_issue_present_before:
+            validation_message = (
+                "The selected finding was already absent from baseline static analysis; "
+                "no fix was applied."
+            )
+        elif target_issue_present_before:
+            validation_message = (
+                "No code changes were generated; the selected finding remains unresolved."
+            )
+        else:
+            validation_message = "No code changes were generated; no finding is reported as fixed."
+    elif validation_supported and validation_passed:
+        validation_message = (
+            "The selected static finding was resolved without increasing critical or error findings."
+        )
+    elif validation_supported and not target_issue_present_before:
+        validation_message = (
+            "The selected finding was not present in baseline static analysis, so its resolution could not be verified."
+        )
+    elif validation_supported:
+        if comparison["introduced_findings"]:
+            validation_message = (
+                "The selected finding remains or static checks found "
+                f"{comparison['introduced_findings']} newly introduced actionable static finding(s), "
+                f"including {comparison['introduced_unused_findings']} unused variable/import finding(s)."
+            )
+        else:
+            validation_message = (
+                "The selected finding remains or static checks found additional critical or error findings "
+                "or newly introduced actionable findings."
+            )
+    else:
+        validation_message = (
+            "The selected finding cannot be independently confirmed by static checks; review the proposal carefully."
+        )
     validation = {
         "supported": validation_supported,
         "passed": validation_passed,
-        "message": (
-            "The selected static finding was resolved without increasing critical or error findings."
-            if validation_supported and validation_passed
-            else "The selected finding remains or static checks found additional critical or error findings."
-            if validation_supported
-            else "The selected finding cannot be independently confirmed by static checks; review the proposal carefully."
-        ),
+        "status": validation_status,
+        "syntax_valid": syntax_valid,
+        "before_supported": before_supported,
+        "after_supported": after_supported,
+        "target_finding_present_before": target_issue_present_before,
+        "target_finding_remains": target_issue_remains,
+        **comparison,
+        "message": validation_message,
     }
 
     proposal_id = str(uuid.uuid4())
+    lifecycle_state = "validated" if validation_passed is True else "generated"
+    lifecycle_history = ["generated"]
+    if validation_passed is True:
+        lifecycle_history.append("validated")
     with _serialize_file_operation(session_dir, -1):
         proposals = _read_state(session_dir, "fix-suggestions.json")
         proposals[proposal_id] = {
@@ -1314,7 +1409,9 @@ def create_fix_suggestion(
             "encoding": encoding,
             "finding_id": finding_id,
             "validation": validation,
-            "changed": proposed_code != code,
+            "changed": changed,
+            "lifecycle_state": lifecycle_state,
+            "lifecycle_history": lifecycle_history,
         }
         _write_state(session_dir, "fix-suggestions.json", proposals)
     return {
@@ -1331,7 +1428,14 @@ def create_fix_suggestion(
         },
         "summary": proposal.get("summary", ""),
         "validation": validation,
-        "changed": proposed_code != code,
+        "changed": changed,
+        "change_count": (
+            len(calculate_change_hunks(original_region, replacement_region))
+            if changed
+            else 0
+        ),
+        "lifecycle_state": lifecycle_state,
+        "lifecycle_history": lifecycle_history,
     }
 
 
@@ -1349,6 +1453,8 @@ def apply_fix_suggestion(
             raise ProjectUploadError("Fix proposal was not found.", 404)
         if proposal.get("applied"):
             raise ProjectUploadError("This fix proposal has already been applied.", 409)
+        if proposal.get("lifecycle_state") == "rejected":
+            raise ProjectUploadError("This fix proposal was rejected.", 409)
         if not proposal.get("proposed_code") or not proposal.get("changed"):
             raise ProjectUploadError("This proposal contains no file changes.", 409)
         validation = proposal.get("validation", {})
@@ -1360,7 +1466,6 @@ def apply_fix_suggestion(
                 "This proposal needs explicit approval because static validation did not pass.",
                 409,
             )
-
         relative = PurePosixPath(proposal["path"])
         target = session_dir / "project" / Path(*relative.parts)
         try:
@@ -1419,6 +1524,12 @@ def apply_fix_suggestion(
         temporary_path = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
         replaced = False
         try:
+            lifecycle_history = proposal.setdefault("lifecycle_history", ["generated"])
+            if "approved" not in lifecycle_history:
+                lifecycle_history.append("approved")
+            proposal["lifecycle_state"] = "approved"
+            proposals[proposal_id] = proposal
+            _write_state(session_dir, "fix-suggestions.json", proposals)
             history_dir.mkdir(exist_ok=True)
             shutil.copy2(target, backup_path)
             with temporary_path.open("wb") as target_file:
@@ -1431,6 +1542,8 @@ def apply_fix_suggestion(
             _write_manifest(session_dir, manifest)
             proposal["applied"] = True
             proposal["backup_id"] = backup_id
+            lifecycle_history.append("applied")
+            proposal["lifecycle_state"] = "applied"
             proposals[proposal_id] = proposal
             _write_state(session_dir, "fix-suggestions.json", proposals)
             _write_state(session_dir, "analysis.json", {})
@@ -1445,6 +1558,7 @@ def apply_fix_suggestion(
                     _write_manifest(session_dir, manifest)
                     proposals[proposal_id].pop("applied", None)
                     proposals[proposal_id].pop("backup_id", None)
+                    proposals[proposal_id]["lifecycle_state"] = "approved"
                     _write_state(session_dir, "fix-suggestions.json", proposals)
                     backup_path.unlink(missing_ok=True)
                 except (OSError, ProjectUploadError):
@@ -1458,7 +1572,35 @@ def apply_fix_suggestion(
         "size": len(proposed_bytes),
         "backup_id": backup_id,
         "updated_code": proposed_text,
+        "lifecycle_state": "applied",
+        "lifecycle_history": proposal.get("lifecycle_history", []),
         "message": "Fix applied to the uploaded project copy; the original is available in change history.",
+    }
+
+
+def reject_fix_suggestion(
+    upload_id: str,
+    owner_id: str,
+    proposal_id: str,
+) -> dict[str, str]:
+    session_dir, _manifest = _session_for_user(upload_id, owner_id)
+    with _serialize_file_operation(session_dir, -1):
+        proposals = _read_state(session_dir, "fix-suggestions.json")
+        proposal = proposals.get(proposal_id)
+        if not proposal:
+            raise ProjectUploadError("Fix proposal was not found.", 404)
+        if proposal.get("applied") or proposal.get("lifecycle_state") == "applied":
+            raise ProjectUploadError("An applied fix proposal cannot be rejected.", 409)
+        lifecycle_history = proposal.setdefault("lifecycle_history", ["generated"])
+        if "rejected" not in lifecycle_history:
+            lifecycle_history.append("rejected")
+        proposal["lifecycle_state"] = "rejected"
+        proposals[proposal_id] = proposal
+        _write_state(session_dir, "fix-suggestions.json", proposals)
+    return {
+        "proposal_id": proposal_id,
+        "lifecycle_state": "rejected",
+        "lifecycle_history": lifecycle_history,
     }
 
 

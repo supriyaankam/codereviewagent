@@ -1,4 +1,4 @@
-# 🤖 Code Review Agent
+# ðŸ¤– CodeGuard AI
 
 > An AI-powered Code Review Agent that learns from a team's previous code reviews and uses that knowledge to provide **personalized, consistent, and context-aware** code review feedback.
 
@@ -6,83 +6,86 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115-green?logo=fastapi)](https://fastapi.tiangolo.com)
 [![React](https://img.shields.io/badge/React-18-blue?logo=react)](https://reactjs.org)
 [![Firebase](https://img.shields.io/badge/Firebase-Firestore%20%2B%20Auth-orange?logo=firebase)](https://firebase.google.com)
-[![Groq](https://img.shields.io/badge/AI-Groq%20LLM-purple)](https://groq.com)
+[![Groq](https://img.shields.io/badge/AI-Groq%20%2B%20Gemini-purple)](https://groq.com)
 
 ---
 
-## 📸 Screenshots
+## ðŸ“¸ Screenshots
 
-### 🔐 Login
-![Login Page](screenshots/01_login.png)
+### ðŸ” Login
+![Login Page](screenshots/loginpage.jpeg)
 
-### 📊 Dashboard
-Real-time statistics from Firestore — total reviews, issues found, critical issues, accepted/rejected suggestions, and recent review history.
+### ðŸ“Š Dashboard
+Real-time statistics from Firestore â€” total reviews, issues found, critical issues, accepted/rejected suggestions, and recent review history.
 
-![Dashboard](screenshots/02_dashboard.png)
+![Dashboard](screenshots/dashboard.jpeg)
 
-### 🔍 Code Review
+### ðŸ” Code Review
 Paste code, select language and project name, then click **Review Code** to get AI-powered analysis.
 
-![Code Review](screenshots/03_code_review.png)
+![Code Review](screenshots/review.jpeg)
 
-### 📋 Review Results
+### ðŸ“‹ Review Results
 Structured results with severity badges (Critical, Warning, Info), source tool labels (AST/Pylint/Bandit/AI), line numbers, explanations, and suggested fixes.
 
-![Review Results](screenshots/04_review_results.png)
+![Review Results](screenshots/review_results.jpeg)
 
-### 🔧 AI Auto-Fix
-One-click AI code correction — shows the fixed code, a change log, and automatically re-analyzes the corrected code.
+### ðŸ”§ AI Auto-Fix
+AI-generated code proposals are shown for review and independently re-analyzed. A changed single-file proposal can be downloaded only after validation passes and the user explicitly accepts it.
 
-![AI Auto-Fix](screenshots/05_auto_fix_result.png)
+![AI Auto-Fix](screenshots/autofix.jpeg)
 
-### 📁 Upload Project (Auto-Fix)
+### ðŸ“ Upload Project (Auto-Fix)
 Upload a single file for the existing Auto-Fix flow, or upload a folder/ZIP as a project. Project uploads preserve relative paths and support analysis, scoring, per-finding fix proposals, explicit application, and reverting the latest accepted change.
 
-![Auto-Fix Upload](screenshots/06_autofix_upload.png)
 
-### 📜 Review History
+### ðŸ“œ Review History
 Complete history of all past reviews with project name, language, risk level, issue count, status, date, and AI summary.
 
-![Review History](screenshots/07_review_history.png)
+![Review History](screenshots/review_history.jpeg)
 
 ---
 
-## ✨ Features
+## âœ¨ Features
 
-- **🔍 AI Code Review** — Groq LLM analyzes code with context from team standards and past reviews; AI-only findings include confidence labels
-- **🛠 Static Analysis** — Python AST, Pylint, and Bandit, plus parser-backed syntax and literal-credential checks for the other bundled languages
-- **📈 Quality Score** — A deterministic 0–100 score with category breakdown, findings, and measurable Python complexity
-- **🧑‍🎓 Beginner Explanations** — Toggle between concise technical findings and plain-language explanations
-- **🔧 AI Fix Proposals** — Generate a proposal for an individual finding, compare it with the current source, and explicitly apply it to the editor
-- **🔧 AI Auto-Fix** — Existing upload/manual correction workflow remains available and generates new downloadable output without overwriting source files
-- **📁 Project Upload** — Upload single files and ZIP archives, or nested project folders up to the configured chunked-upload limit
-- **🏷 Team Standards** — Define team-specific coding rules that the AI checks against
-- **🧠 Memory Layer** — Hindsight stores accepted/rejected feedback so future reviews reflect team preferences
-- **👍 Human Feedback** — Accept, Reject, or Modify each AI suggestion with reasons
-- **📊 Live Dashboard** — Real Firestore-backed statistics updated after every review
-- **📜 Review History** — Persistent history of all reviews across sessions
-- **🔐 Authentication** — Firebase Email/Password and Google sign-in
+- **ðŸ” AI Code Review** â€” Groq is primary, with Gemini fallback for eligible provider failures; reviews include team standards and past-review context, and AI-only findings include confidence labels
+- **ðŸ›  Static Analysis** â€” Python AST, Pylint, and Bandit, plus parser-backed syntax and literal-credential checks for the other bundled languages
+- **ðŸ“ˆ Quality Score** â€” A deterministic 0â€“100 score with category breakdown, findings, and measurable Python complexity
+- **ðŸ§‘â€ðŸŽ“ Beginner Explanations** â€” Toggle between concise technical findings and plain-language explanations
+- **ðŸ”§ AI Fix Proposals** â€” Generate a proposal for an individual finding, compare it with the current source, and explicitly apply it to the editor; Groq is primary with Gemini fallback
+- **ðŸ”§ AI Auto-Fix** â€” Existing upload/manual correction workflow remains available; fixed code downloads require successful validation and explicit user acceptance
+- **ðŸ“ Project Upload** â€” Upload single files and ZIP archives, or nested project folders up to the configured chunked-upload limit
+- **ðŸ· Team Standards** â€” Define team-specific coding rules that the AI checks against
+- **ðŸ§  Memory Layer** â€” Hindsight stores accepted/rejected feedback so future reviews reflect team preferences
+- **ðŸ‘ Human Feedback** â€” Accept, Reject, or Modify each AI suggestion with reasons
+- **ðŸ“Š Live Dashboard** â€” Real Firestore-backed statistics updated after every review
+- **ðŸ“œ Review History** â€” Persistent history of all reviews across sessions
+- **ðŸ” Authentication** â€” Firebase Email/Password and Google sign-in
 
 ### Review behavior and score
 
-Python submissions use Python AST, Pylint, Bandit, and syntax-tree-based literal credential checks. JavaScript/JSX, TypeScript/TSX, Java, C#, Go, Ruby, PHP, C, C++, Rust, Kotlin, and Swift receive Tree-sitter syntax validation, literal credential checks, and enabled team-standard checks. JavaScript also receives conservative checks for likely undefined names, assignment in `if`/`while` conditions, inclusive array-length loop bounds, selected accumulator overwrites, and direct property access on `null`; these checks are not a general type or control-flow analysis. Other non-Python languages do not provide general undefined-name, semantic, lint, or vulnerability analysis; Groq AI review supplements them. Manual Code Review submissions are checked using Tree-sitter parsers and conservative language signals before analysis. Clear selected-versus-detected mismatches are rejected; ambiguous JavaScript/TypeScript and C/C++ snippets require confirmation. Syntax errors alone are not treated as evidence of a language mismatch. The `Other` option remains available for AI-only review, without a quality score when no supported static analyzer is available. AI-reported line locations and explicitly named symbols are checked against the submitted source, and AI-only findings retain confidence labels. The AI receives at most the first 12,000 characters for review; static checks inspect the full submitted source (up to 100,000 characters). Individual finding fixes send a bounded, location-targeted source region plus relevant context (14,000 characters by default), rather than the whole large file. Python regions prefer complete function, class, or statement boundaries; other parser-supported languages prefer a complete syntax-tree statement or declaration. Proposed fixes are re-analyzed, and a fix is not marked verified when the available analyzer cannot check its finding type. Whole-file/manual conversion requests remain limited to the original 14,000-character service limit. Submitted code is never executed.
+Python submissions use Python AST, Pylint, Bandit, and syntax-tree-based literal credential checks. JavaScript/JSX, TypeScript/TSX, Java, C#, Go, Ruby, PHP, C, C++, Rust, Kotlin, and Swift receive Tree-sitter syntax validation, literal credential checks, and enabled team-standard checks. JavaScript also receives conservative checks for likely undefined names, assignment in `if`/`while` conditions, inclusive array-length loop bounds, selected accumulator overwrites, and direct property access on `null`; these checks are not a general type or control-flow analysis. C, C#, Go, Java, Kotlin, Rust, and Swift also receive straight-line local unused-assignment checks; functions involving control flow, closures, or side-effecting expressions are conservatively skipped for this rule. For C, C#, Go, Java, Kotlin, and Rust, simple `if`/`else` paths merge initialization state conservatively. Matching known numeric values are merged only for C, Go, and Java, where built-in arithmetic cannot be overloaded; nested and unsupported control flow is not assumed to be safe. Other non-Python languages do not provide general undefined-name, semantic, lint, or vulnerability analysis; Groq AI review supplements them. Manual Code Review submissions are checked using Tree-sitter parsers and conservative language signals before analysis. Clear selected-versus-detected mismatches are rejected; ambiguous JavaScript/TypeScript and C/C++ snippets require confirmation. Syntax errors alone are not treated as evidence of a language mismatch. The `Other` option remains available for AI-only review, without a quality score when no supported static analyzer is available. AI-reported line locations and explicitly named symbols are checked against the submitted source, and AI-only findings retain confidence labels. The AI receives at most the first 12,000 characters for review; static checks inspect the full submitted source (up to 100,000 characters). Individual finding fixes send a bounded, location-targeted source region plus relevant context (14,000 characters by default), rather than the whole large file. Python regions prefer complete function, class, or statement boundaries; other parser-supported languages prefer a complete syntax-tree statement or declaration. Proposed fixes are re-analyzed, and a fix is not marked verified when the available analyzer cannot check its finding type. Whole-file/manual conversion requests remain limited to the original 14,000-character service limit. Submitted code is never executed.
 
-The score starts at 100 and subtracts 20 for each unique critical finding, 12 for error, 5 for warning, and 1 for info. Static and AI duplicates are counted once within each file; lower-confidence AI-only suggestions are excluded. Python function cyclomatic complexity above 10 adds 2 points per step, capped at 30 per file, without double-counting complexity findings. The project score aggregates these per-file penalties and clamps the result to 0–100. A manual Code Review score is unavailable when language validation rejects a submission, static analysis fails, or no supported static analyzer is available. The project score includes only analyzed files; its coverage and failed/skipped file counts are shown. It is a review aid, not a guarantee that code is bug-free. Complexity is reported as unavailable for other languages and invalid Python.
+The score starts at 100 and subtracts 20 for each unique critical finding, 12 for error, 5 for warning, and 1 for info. Static and AI duplicates are counted once within each file; lower-confidence AI-only suggestions are excluded. Python function cyclomatic complexity above 10 adds 2 points per step, capped at 30 per file, without double-counting complexity findings. The project score aggregates these per-file penalties and clamps the result to 0â€“100. A manual Code Review score is unavailable when language validation rejects a submission, static analysis fails, or no supported static analyzer is available. The project score includes only analyzed files; its coverage and failed/skipped file counts are shown. It is a review aid, not a guarantee that code is bug-free. Complexity is reported as unavailable for other languages and invalid Python.
 
 ### Large project folder uploads
 
 The Auto-Fix page can select a folder (in browsers that support directory selection) and upload its files sequentially in 16 MiB chunks, or upload a ZIP archive (500 MiB compressed / 500 MiB extracted source limit, 20 MiB per source file). The backend writes uploads to temporary disk storage, preserves relative paths, verifies folder chunks with SHA-256, and binds project sessions to the authenticated Firebase user. Interrupted folder uploads can resume by selecting the same folder again in the same browser profile. Folder uploads default to a 4 GiB aggregate limit; this is a configured ceiling, not a guarantee that a hosting environment has enough capacity.
 
-After upload, the file list marks unsupported extensions, hidden/dependency/generated paths, binary content, and source files over 20 MiB as skipped by default. Users may select up to 200 supported files; analysis is sent in sequential requests of at most 20 files and 64 MiB of source content. Larger selections are split into bounded requests. Static analysis checks each selected file; AI review is issued one file at a time and uses at most the first 12,000 characters, with no full-project prompt. Unselected files are not sent to the AI provider. Each finding has a **Fix this issue** action: it generates a proposal for a bounded source region, which the user must review and explicitly apply. Python fixes prefer the complete containing function/class and fall back to a smaller AST statement only when needed; the proposal is mapped back using an exact source snapshot and applied only after the source hash and patch region are verified. Unsupported or failed static validation requires explicit approval. Applied fixes update only the temporary uploaded project copy, create a backup, and can be restored. The default source-plus-context budget per finding-level fix is 14,000 characters and can be lowered with `AUTOFIX_MAX_CONTEXT_CHARS`; large files are not sent whole to the fix model. The legacy single-file/ZIP Auto-Fix endpoint accepts 50 MiB single files and 500 MiB ZIP archives (500 MiB total extracted source; 20 MiB per source entry).
+After upload, the file list marks unsupported extensions, hidden/dependency/generated paths, binary content, and source files over 20 MiB as skipped by default. Users may select up to 200 supported files; analysis is sent in sequential requests of at most 20 files and 64 MiB of source content. Larger selections are split into bounded requests. Static analysis checks each selected file; AI review is issued one file at a time and uses at most the first 12,000 characters, with no full-project prompt. Unselected files are not sent to the AI provider. Each finding has a **Fix this issue** action: it generates a proposal for a bounded source region, which the user must review and explicitly apply. Python fixes prefer the complete containing function/class and fall back to a smaller AST statement only when needed; the proposal is mapped back using an exact source snapshot and applied only after the source hash and patch region are verified. Unsupported or failed static validation requires explicit approval. Applied fixes update only the temporary uploaded project copy, create a backup, and can be restored. The default source-plus-context budget per finding-level fix is 14,000 characters and can be lowered with `AUTOFIX_MAX_CONTEXT_CHARS`; large files are not sent whole to the fix model. The legacy single-file/ZIP Auto-Fix endpoint accepts 50 MiB single files and 500 MiB ZIP archives (500 MiB total extracted source; 20 MiB per source entry); it returns reviewable proposals only and does not provide direct ZIP downloads.
 
 On the Code Review page, the individual **Suggest a fix for this finding** action also uses location-targeted source extraction for large files. The separate whole-file **Fix Code** / conversion action and legacy single-file Auto-Fix request retain the 14,000-character limit.
 
-Finding-level AutoFix sends one Groq request for the selected finding; it does not issue a separate fix request for every finding. If Groq returns HTTP 429, AutoFix does not retry automatically: it reports the quota category and `Retry-After`/reset guidance when provided, and the user may retry after the stated wait. The Groq SDK's implicit retries are disabled for AutoFix requests to avoid consuming additional quota unexpectedly.
+Finding-level AutoFix sends one Groq request for the selected finding; it does not issue a separate fix request for every finding. On eligible Groq provider failures, it makes one Gemini backup request when `GEMINI_API_KEY` is configured. Invalid requests and local programming errors do not trigger failover. If both providers fail, the original source is preserved. The Groq SDK's implicit retries are disabled for AutoFix requests.
 
 Configure these values in `backend/.env` (also listed in [`backend/.env.example`](backend/.env.example)):
 
 | Setting | Default | Purpose |
 |---|---:|---|
+| `GROQ_API_KEY` | unset | Primary AI provider key; configure one or both provider keys |
+| `GEMINI_API_KEY` | unset | Secondary AI provider key; used when Groq is unavailable or has an eligible provider failure |
+| `GEMINI_REVIEW_MODEL` | `gemini-3.5-flash-lite` | Gemini model used for AI Code Review |
+| `GEMINI_AUTOFIX_MODEL` | `gemini-3.5-flash-lite` | Gemini model used for Auto-Fix fallback |
 | `MAX_PROJECT_UPLOAD_BYTES` | `4294967296` | Aggregate folder upload limit in bytes |
 | `PROJECT_UPLOAD_CHUNK_BYTES` | `16777216` | Chunk size; must be between 64 KiB and 16 MiB |
 | `PROJECT_UPLOAD_TTL_HOURS` | `24` | Expiration for uploaded projects and incomplete sessions |
@@ -92,15 +95,21 @@ Configure these values in `backend/.env` (also listed in [`backend/.env.example`
 | `PROJECT_MAX_ANALYSIS_REQUEST_FILES` | `20` | Maximum files per API request (20 hard ceiling) |
 | `PROJECT_MAX_ANALYSIS_BATCH_BYTES` | `67108864` | Maximum source bytes per request (128 MiB hard ceiling) |
 | `PROJECT_MAX_ANALYSIS_FILE_BYTES` | `20971520` | Maximum source file size to analyze (20 MiB hard ceiling) |
-| `AUTOFIX_MAX_CONTEXT_CHARS` | `14000` | Maximum targeted source region plus context sent for a finding-level AI fix (1000–14000) |
+| `AUTOFIX_MAX_CONTEXT_CHARS` | `14000` | Maximum targeted source region plus context sent for a finding-level AI fix (1000â€“14000) |
+
+Groq remains the primary provider. Gemini is only attempted after a missing Groq
+key or an eligible provider failure; malformed AI output, invalid requests, and
+validation failures do not switch providers. Both providers receive redacted
+source code and their output is validated by the same review or Auto-Fix
+pipeline.
 
 Expired sessions are cleaned hourly and when a new upload is started. Provide enough free disk for the project plus the file currently being assembled (up to roughly twice the configured project limit for a single-file project). The deployment must keep the upload volume available to the backend instance for the session lifetime; local temporary storage may be ephemeral. This implementation uses process-local locking, so run one backend worker per upload volume; multi-worker/multi-instance scaling needs shared storage plus cross-process coordination or an object-storage upload provider. This repository has no production reverse-proxy/API-gateway configuration. Configure any hosting request-body limit to allow at least the configured `PROJECT_UPLOAD_CHUNK_BYTES` plus headers (16 MiB by default), and verify per-request timeouts. The 500 MiB legacy ZIP endpoint still processes extracted entries/results in memory; use the resumable project-folder/ZIP flow for large projects and verify available memory before enabling large legacy ZIP requests. Browser folder uploads require HTTPS or localhost for Web Crypto checksums. Firebase Authentication must be configured in both frontend and backend for the new folder-upload API. No object-storage provider is configured here.
 
-All project fixes are generated as proposals and are applied only after the user explicitly selects **Apply fix** or **Approve and apply unverified fix**. Every applied project fix creates a backup and updates only the temporary uploaded project copy—not the user's local folder. Revert the latest change or reanalyze the updated project to refresh findings and score. The comparison uses line-level additions, removals, and replacements with language syntax highlighting.
+All project fixes are generated as proposals and are applied only after the user explicitly selects **Apply fix** or **Approve and apply unverified fix**. Every applied project fix creates a backup and updates only the temporary uploaded project copyâ€”not the user's local folder. Revert the latest change or reanalyze the updated project to refresh findings and score. The comparison uses line-level additions, removals, and replacements with language syntax highlighting.
 
 ---
 
-## 🏗 Tech Stack
+## ðŸ— Tech Stack
 
 | Layer          | Technology                   |
 |----------------|------------------------------|
@@ -108,48 +117,67 @@ All project fixes are generated as proposals and are applied only after the user
 | Backend        | Python 3.11 + FastAPI        |
 | Database       | Firebase Firestore           |
 | Authentication | Firebase Authentication      |
-| AI Model       | Groq API (LLaMA / GPT-OSS)   |
+| AI Providers   | Groq primary + Google Gemini fallback |
 | Static Analysis| Python AST + Pylint + Bandit |
 | Memory         | Hindsight (Firestore-backed) |
 
+## ðŸ— System Architecture
+
+```text
+React + Firebase Authentication
+              â”‚ bearer token
+              â–¼
+       FastAPI application
+        â”œâ”€â”€ static analyzers (AST, Pylint, Bandit, Tree-sitter, team standards)
+        â”œâ”€â”€ Groq primary â†’ Gemini fallback on eligible provider failures
+        â”œâ”€â”€ shared response, syntax, grounding, and source-region validation
+        â””â”€â”€ Firestore persistence and user-scoped project/review history
+```
+
+AI providers receive source as prompt text; submitted code is not executed.
+Review and Auto-Fix responses are validated before use. Static findings remain
+separate from AI findings, and Auto-Fix proposals must pass the applicable
+syntax and source-region checks before they are accepted.
+
 ---
 
-## 📂 Project Structure
+## ðŸ“‚ Project Structure
 
 ```
 code-review-agent/
-├── frontend/                  # React.js application
-│   ├── src/
-│   │   ├── pages/             # Dashboard, CodeReview, AutoFix, ReviewHistory, TeamStandards
-│   │   ├── components/        # Layout, ProtectedRoute
-│   │   ├── context/           # AuthContext
-│   │   ├── services/          # firebase.js, authService, firestoreService
-│   │   └── styles/            # CSS modules
-│   └── .env.example
-├── backend/                   # Python FastAPI application
-│   ├── app/
-│   │   ├── routers/           # review, reviews, feedback, standards, dashboard, fix, analyze
-│   │   ├── services/          # ai_reviewer, firebase_service, code_analyzer, auto_fix_service
-│   │   ├── analyzers/         # python_analyzer, security_analyzer, base
-│   │   └── main.py
-│   ├── firebase/              # Place serviceAccountKey.json here (not committed)
-│   ├── requirements.txt
-│   └── .env.example
-├── screenshots/               # UI screenshots
-├── README.md
-└── .gitignore
+â”œâ”€â”€ frontend/                  # React.js application
+â”‚   â”œâ”€â”€ src/
+â”‚   â”‚   â”œâ”€â”€ pages/             # Dashboard, CodeReview, AutoFix, ReviewHistory, TeamStandards
+â”‚   â”‚   â”œâ”€â”€ components/        # Layout, ProtectedRoute
+â”‚   â”‚   â”œâ”€â”€ context/           # AuthContext
+â”‚   â”‚   â”œâ”€â”€ services/          # firebase.js, authService, firestoreService
+â”‚   â”‚   â””â”€â”€ styles/            # CSS modules
+â”‚   â””â”€â”€ .env.example
+â”œâ”€â”€ backend/                   # Python FastAPI application
+â”‚   â”œâ”€â”€ app/
+â”‚   â”‚   â”œâ”€â”€ routers/           # review, reviews, feedback, standards, dashboard, fix, analyze
+â”‚   â”‚   â”œâ”€â”€ services/          # ai_reviewer, firebase_service, code_analyzer, auto_fix_service
+â”‚   â”‚   â”œâ”€â”€ analyzers/         # python_analyzer, security_analyzer, base
+â”‚   â”‚   â””â”€â”€ main.py
+â”‚   â”œâ”€â”€ firebase/              # Place serviceAccountKey.json here (not committed)
+â”‚   â”œâ”€â”€ requirements.txt
+â”‚   â””â”€â”€ .env.example
+â”œâ”€â”€ screenshots/               # UI screenshots
+â”œâ”€â”€ README.md
+â””â”€â”€ .gitignore
 ```
 
 ---
 
-## 🚀 Getting Started
+## ðŸš€ Getting Started
 
 ### Prerequisites
 
 - Python 3.11+
 - Node.js 20+
 - Firebase project with Firestore + Authentication enabled
-- Groq API key (free at [console.groq.com](https://console.groq.com))
+- Groq API key (primary; free at [console.groq.com](https://console.groq.com))
+- Gemini API key for secondary-provider fallback (configure both providers for failover)
 
 ---
 
@@ -179,7 +207,14 @@ Edit `backend/.env`:
 FIREBASE_SERVICE_ACCOUNT_PATH=./firebase/serviceAccountKey.json
 FIREBASE_STORAGE_BUCKET=<exact bucket name from Firebase Console>
 GROQ_API_KEY=your_groq_api_key_here
+GEMINI_API_KEY=
+GEMINI_REVIEW_MODEL=gemini-3.5-flash-lite
+GEMINI_AUTOFIX_MODEL=gemini-3.5-flash-lite
 ```
+
+Configure both provider keys to enable fallback. If only one is available, the
+application continues with that provider and preserves static-analysis
+findings or the original source when AI generation cannot be validated.
 
 Place your Firebase service account JSON at:
 ```
@@ -289,6 +324,9 @@ npm run dev
 
 Frontend runs at: **http://localhost:3000**
 
+During local development, Vite proxies `/api/*` requests to the backend at
+**http://127.0.0.1:8001**.
+
 Run frontend tests and checks:
 
 ```bash
@@ -297,23 +335,54 @@ npm run lint
 npm run build
 ```
 
-Run backend unit tests from `backend/`:
+Run the complete backend test suite from the `backend/` directory using pytest:
+
 
 ```bash
-python -m unittest discover -s tests -v
+cd backend
+python -m pytest -q
 ```
+
+### Example review-to-fix workflow
+
+1. Sign in with a Firebase Auth account and open **Code Review**.
+2. Select the language, enter source code, and submit a review. Static findings
+   are produced independently; Groq performs AI review when configured, with
+   Gemini as an eligible-failure fallback.
+3. Inspect line-anchored findings and request an individual fix proposal.
+4. Review the proposed source diff. Apply it only after checking the proposal;
+   static re-analysis determines whether a selected finding can be reported as
+   independently verified.
+5. Save or revisit the review through **Review History**. Uploaded project
+   fixes remain proposals until explicitly applied and can be reverted within
+   the temporary project workspace.
+
+## âš ï¸ Known limitations
+
+- AI providers, Firebase Authentication, Firestore, and Cloud Storage require
+  valid deployment credentials; automated tests use mocks and do not prove
+  live provider or Firebase availability.
+- Static-analysis coverage varies by language. Non-Python languages do not
+  have the same general-purpose lint and vulnerability coverage as Python.
+- Quality scores and AI reviews are aids for prioritization, not proof that
+  software is secure or defect-free.
+- Large project uploads depend on deployment disk, request-size, timeout, and
+  storage settings. The documented upload ceilings are configurable limits,
+  not guarantees of hosting capacity.
 
 ---
 
-## 🔌 API Endpoints
+## ðŸ”Œ API Endpoints
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `POST` | `/api/review` | Full AI + static code review |
+| `POST` | `/api/analyze` | Stateless static analysis |
 | `GET`  | `/api/dashboard` | Real-time dashboard statistics |
 | `GET`  | `/api/reviews` | Review history for a user |
 | `POST` | `/api/reviews/fix` | AI auto-fix code |
-| `POST` | `/api/fix/upload` | Upload file/ZIP for batch fix |
+| `POST` | `/api/fix/code` | Legacy single-file/ZIP Auto-Fix |
+| `POST` | `/api/fix/upload` | Upload file/ZIP and return reviewable, validated proposals |
 | `POST` | `/api/feedback` | Submit Accept/Reject/Modify feedback |
 | `GET`  | `/api/standards` | Get team standards |
 | `POST` | `/api/standards` | Create team standard |
@@ -322,19 +391,22 @@ python -m unittest discover -s tests -v
 
 ---
 
-## 🔒 Security
+## ðŸ”’ Security
 
 - API keys and service account credentials are **never committed** to Git
-- Submitted code is **never executed** — only parsed and analyzed as text
-- Firebase Admin SDK runs **server-side only** — credentials never sent to frontend
-- Firestore security rules protect user data
+- Submitted code is **never executed** â€” only parsed and analyzed as text
+- Firebase Admin SDK runs **server-side only** â€” credentials never sent to frontend
+- Code-analysis and user-data endpoints require Firebase-verified bearer tokens.
+  Persisted reviews, projects, feedback, and standards are scoped to that user
+- Firestore and Storage rules restrict client access to owner-scoped data
 
 ---
 
-## 📄 License
+## ðŸ“„ License
 
-MIT License — feel free to use, modify, and distribute.
+No license file is currently included. Choose and add a license before
+redistributing this project.
 
 ---
 
-*Built with ❤️ using React, FastAPI, Firebase, and Groq AI*
+*Built with â¤ï¸ using React, FastAPI, Firebase, Groq, and Google Gemini*

@@ -460,10 +460,11 @@ test('restores five selected reviews independently using each complete ID', asyn
       language: 'Rust',
       source_code: 'fn delta() {}\n',
       overall_risk: 'medium',
-      summary: 'AI review unavailable — timeout.',
+      summary: 'AI review unavailable — rate limit.',
       ai_available: false,
-      ai_failure_reason: 'Groq request timed out.',
-      ai_failure_category: 'timeout',
+      ai_failure_reason: 'Groq rate limit reached.',
+      ai_failure_category: 'rate_limited',
+      ai_retry_after_at: '2030-01-01T00:00:30+00:00',
       total_issue_count: 1,
       warning_count: 1,
       static_supported: true,
@@ -547,7 +548,11 @@ test('restores five selected reviews independently using each complete ID', asyn
   assert.equal(restoredById.get('review-delta-2026').result.summary, undefined);
   assert.equal(
     restoredById.get('review-delta-2026').result.ai_failure_category,
-    'timeout',
+    'rate_limited',
+  );
+  assert.equal(
+    restoredById.get('review-delta-2026').result.ai_retry_after_at,
+    '2030-01-01T00:00:30+00:00',
   );
   assert.deepEqual(
     restoredById.get('review-delta-2026').result.static_issues.map(({ title }) => title),

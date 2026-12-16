@@ -76,6 +76,7 @@ class ReviewSessionResponse(CodeReviewResponse):
     static_metadata: Optional[dict] = None
     quality_score: Optional[dict] = None
     ai_available: Optional[bool] = None
+    ai_retry_after_at: Optional[str] = None
     ai_code_truncated: bool = False
     fallback_reason: Optional[str] = None
     total_issue_count: Optional[int] = None
@@ -261,6 +262,7 @@ class ReviewResponse(BaseModel):
     quality_score:  Optional[dict] = None
     ai_code_truncated: bool = False
     ai_available:   bool
+    ai_retry_after_at: Optional[str] = None
     fallback_reason: Optional[str] = None
     ai_failure_category: Optional[str] = None
     static_analysis_error: Optional[str] = None

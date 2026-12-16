@@ -9,6 +9,7 @@ from app.analyzers.abstract_value import (
     KnownZero,
     NumericKind,
     Unknown,
+    compare_numeric_values,
     evaluate_numeric_expression,
 )
 from app.analyzers.language_analyzer import _parse_source
@@ -139,6 +140,33 @@ class AbstractValueTests(unittest.TestCase):
 
     def test_known_nonzero_representation_is_available(self):
         self.assertEqual(KnownNonzero(NumericKind.INTEGER).numeric_kind, NumericKind.INTEGER)
+
+    def test_exact_numeric_comparisons_and_unsupported_values(self):
+        one = self.evaluate("1")
+        two = self.evaluate("2")
+        approximate = self.evaluate("0.1")
+
+        self.assertTrue(compare_numeric_values(one, two, "<", "python"))
+        self.assertFalse(compare_numeric_values(two, one, "<", "python"))
+        self.assertTrue(compare_numeric_values(one, one, "==", "python"))
+        self.assertFalse(compare_numeric_values(one, two, "==", "python"))
+        self.assertIsNone(compare_numeric_values(one, two, "is", "python"))
+        self.assertIsNone(compare_numeric_values(Unknown(), two, "<", "python"))
+        self.assertIsNone(
+            compare_numeric_values(approximate, two, "<", "python"),
+        )
+        self.assertIsNone(
+            compare_numeric_values(one, self.evaluate("1.0"), "<", "rust"),
+        )
+
+    def test_strict_numeric_equality_respects_javascript_and_php_types(self):
+        integer = self.evaluate("1")
+        real = self.evaluate("1.0")
+
+        self.assertTrue(compare_numeric_values(integer, real, "===", "javascript"))
+        self.assertFalse(compare_numeric_values(integer, real, "!==", "typescript"))
+        self.assertFalse(compare_numeric_values(integer, real, "===", "php"))
+        self.assertTrue(compare_numeric_values(integer, real, "!==", "php"))
 
 
 if __name__ == "__main__":

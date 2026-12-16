@@ -304,7 +304,7 @@ class ProjectUploadTests(unittest.TestCase):
                 "function divide(value) {\n  return value / 0;\n}\n"
             ).encode(),
             "backend/math.py": (
-                "def divide(value):\n    return value / 0\n"
+                "def divide(value: int):\n    return value / 0\n"
             ).encode(),
             "native/src/math.cxx": (
                 "double divide(double value) {\n  return value / 0;\n}\n"
@@ -370,7 +370,7 @@ class ProjectUploadTests(unittest.TestCase):
         )
 
     def test_project_upload_scores_constant_zero_divisor_expression(self):
-        source = b"def divide(value):\n    return value / (2 - 2)\n"
+        source = b"def divide(value: int):\n    return value / (2 - 2)\n"
         session = self.create([{"path": "nested/math.py", "size": len(source)}])
         self.put_file(session["upload_id"], 0, source)
         uploads.complete_upload(session["upload_id"], "user-1")
@@ -544,6 +544,41 @@ class ProjectUploadTests(unittest.TestCase):
         with self.assertRaisesRegex(uploads.ProjectUploadError, "changed"):
             uploads.project_quality_score(session["upload_id"], "user-1")
 
+    def test_quality_score_includes_ai_findings_when_review_succeeded(self):
+        source = b"value = 1\n"
+        session = self.create([{"path": "src/main.py", "size": len(source)}])
+        self.put_file(session["upload_id"], 0, source)
+        uploads.complete_upload(session["upload_id"], "user-1")
+        issue = {
+            "title": "Incorrect result",
+            "line": 1,
+            "severity": "error",
+            "category": "correctness",
+            "source": "ai",
+            "confidence": "high",
+        }
+        session_dir = Path(self.temporary_directory.name) / session["upload_id"]
+        uploads._write_state(session_dir, "analysis.json", {
+            "selected_indices": [0],
+            "processed_indices": [0],
+            "complete": True,
+            "results": {
+                "0": {
+                    "file_index": 0,
+                    "path": "src/main.py",
+                    "language": "python",
+                    "static_issues": [],
+                    "ai_issues": [issue],
+                    "ai_available": True,
+                    "source_sha256": hashlib.sha256(source).hexdigest(),
+                },
+            },
+        })
+
+        score = uploads.project_quality_score(session["upload_id"], "user-1")
+
+        self.assertEqual(score["score"], 88)
+
     def test_suggested_fix_requires_confirmation_and_can_be_reverted(self):
         source = b"value = 1\n"
         session = self.create([{"path": "src/main.py", "size": len(source)}])
@@ -594,6 +629,9 @@ class ProjectUploadTests(unittest.TestCase):
         project_file = session_dir / "project" / "src" / "main.py"
         self.assertEqual(project_file.read_bytes(), source)
         self.assertTrue(proposal["changed"])
+        self.assertEqual(proposal["change_count"], 1)
+        self.assertEqual(proposal["lifecycle_state"], "generated")
+        self.assertEqual(proposal["validation"]["status"], "unverified")
         with self.assertRaisesRegex(uploads.ProjectUploadError, "explicit approval"):
             uploads.apply_fix_suggestion(
                 session["upload_id"], "user-1", proposal["proposal_id"]
@@ -605,6 +643,16 @@ class ProjectUploadTests(unittest.TestCase):
             allow_validation_override=True,
         )
         self.assertEqual(project_file.read_text(encoding="utf-8"), corrected)
+        self.assertEqual(
+            uploads._read_state(session_dir, "fix-suggestions.json")[
+                proposal["proposal_id"]
+            ]["lifecycle_state"],
+            "applied",
+        )
+        self.assertEqual(
+            applied["lifecycle_history"],
+            ["generated", "approved", "applied"],
+        )
         self.assertTrue((session_dir / "history" / f"{applied['backup_id']}.bak").exists())
 
         restored = uploads.restore_project_backup(
@@ -612,6 +660,55 @@ class ProjectUploadTests(unittest.TestCase):
         )
         self.assertEqual(project_file.read_bytes(), source)
         self.assertEqual(restored["path"], "src/main.py")
+
+    def test_identical_project_fix_is_no_changes_and_cannot_be_applied(self):
+        source = "value = 1\n"
+        issue = {
+            "title": "Incorrect result",
+            "line": 1,
+            "severity": "warning",
+            "category": "correctness",
+            "source": "tree_sitter",
+        }
+        session, _session_dir, project_file, source_bytes = self.create_analyzed_project_file(
+            source, issue
+        )
+        no_op = {
+            "fixed_code": source,
+            "original_region": source,
+            "replacement_region": source,
+            "patch_start": 0,
+            "patch_end": len(source),
+            "patch_start_line": 1,
+            "patch_end_line": 1,
+            "syntax_valid": True,
+            "summary": "No correction was generated.",
+            "ai_available": True,
+        }
+        analysis = {
+            "supported": True,
+            "has_syntax_error": False,
+            "issues": [issue],
+        }
+        with (
+            patch("app.services.auto_fix_service.auto_fix_finding", return_value=no_op),
+            patch("app.services.code_analyzer.analyze_code", return_value=analysis),
+        ):
+            proposal = uploads.create_fix_suggestion(
+                session["upload_id"], "user-1", 0, 0
+            )
+
+        self.assertFalse(proposal["changed"])
+        self.assertEqual(proposal["change_count"], 0)
+        self.assertEqual(proposal["validation"]["status"], "no_changes")
+        self.assertIsNone(proposal["validation"]["passed"])
+        self.assertIn("remains unresolved", proposal["validation"]["message"])
+        self.assertEqual(project_file.read_bytes(), source_bytes)
+        with self.assertRaisesRegex(uploads.ProjectUploadError, "no file changes"):
+            uploads.apply_fix_suggestion(
+                session["upload_id"], "user-1", proposal["proposal_id"]
+            )
+        self.assertEqual(project_file.read_bytes(), source_bytes)
 
     def test_team_standard_fix_is_previewed_accepted_and_reanalyzed(self):
         source = 'api_key = "sk_live_FAKE_KEY_1234567890"\n'
@@ -738,10 +835,99 @@ class ProjectUploadTests(unittest.TestCase):
                 )
 
         self.assertEqual(proposal["validation"]["passed"], True)
+        self.assertEqual(proposal["validation"]["status"], "passed")
+        self.assertEqual(proposal["lifecycle_state"], "validated")
+        self.assertEqual(proposal["lifecycle_history"], ["generated", "validated"])
         applied = uploads.apply_fix_suggestion(
             session["upload_id"], "user-1", proposal["proposal_id"]
         )
         self.assertEqual(applied["updated_code"], corrected)
+        self.assertEqual(applied["lifecycle_state"], "applied")
+
+    def test_static_proposal_is_not_reported_validated_without_baseline_finding(self):
+        source_code = "value = 1\n"
+        issue = {
+            "title": "Replace the unsafe value",
+            "line": 1,
+            "severity": "warning",
+            "source": "pylint",
+        }
+        session, _session_dir, _source_path, _original = self.create_analyzed_project_file(
+            source_code, issue
+        )
+        with patch(
+            "app.services.auto_fix_service.auto_fix_code",
+            return_value={
+                "fixed_code": "value = 2\n",
+                "summary": "Updated the value.",
+                "ai_available": True,
+            },
+        ), patch(
+            "app.services.code_analyzer.analyze_code",
+            return_value={"supported": True, "issues": []},
+        ):
+            proposal = uploads.create_fix_suggestion(
+                session["upload_id"], "user-1", 0, 0
+            )
+
+        self.assertTrue(proposal["validation"]["supported"])
+        self.assertFalse(proposal["validation"]["passed"])
+        self.assertFalse(proposal["validation"]["target_finding_present_before"])
+        self.assertEqual(proposal["validation"]["status"], "failed")
+        self.assertEqual(proposal["lifecycle_state"], "generated")
+        self.assertIn("baseline static analysis", proposal["validation"]["message"])
+
+    def test_unverified_proposal_can_be_persistently_rejected_without_source_changes(self):
+        source_code = "def check(value):\n    return value\n"
+        issue = {
+            "title": "Check the returned value",
+            "line": 2,
+            "severity": "warning",
+            "source": "ai",
+        }
+        session, session_dir, source_path, original = self.create_analyzed_project_file(
+            source_code, issue
+        )
+        corrected = "def check(value):\n    return value + 1\n"
+        with patch(
+            "app.services.auto_fix_service.auto_fix_code",
+            return_value={
+                "fixed_code": corrected,
+                "summary": "Updated the return value.",
+                "ai_available": True,
+            },
+        ), patch(
+            "app.services.code_analyzer.analyze_code",
+            return_value={"supported": False, "issues": []},
+        ):
+            proposal = uploads.create_fix_suggestion(
+                session["upload_id"], "user-1", 0, 0
+            )
+
+        self.assertEqual(source_path.read_bytes(), original)
+        self.assertEqual(proposal["lifecycle_state"], "generated")
+        self.assertEqual(proposal["validation"]["status"], "unverified")
+        rejected = uploads.reject_fix_suggestion(
+            session["upload_id"],
+            "user-1",
+            proposal["proposal_id"],
+        )
+        self.assertEqual(rejected["lifecycle_state"], "rejected")
+        self.assertEqual(rejected["lifecycle_history"], ["generated", "rejected"])
+        self.assertEqual(
+            uploads._read_state(session_dir, "fix-suggestions.json")[
+                proposal["proposal_id"]
+            ]["lifecycle_state"],
+            "rejected",
+        )
+        with self.assertRaisesRegex(uploads.ProjectUploadError, "was rejected"):
+            uploads.apply_fix_suggestion(
+                session["upload_id"],
+                "user-1",
+                proposal["proposal_id"],
+                allow_validation_override=True,
+            )
+        self.assertEqual(source_path.read_bytes(), original)
 
     def test_large_finding_proposal_applies_only_target_function_then_reanalyzes(self):
         source_code = (
@@ -945,7 +1131,7 @@ class ProjectUploadTests(unittest.TestCase):
             )
             zip_file.writestr(
                 "demo/lib/math.py",
-                "def divide(value):\n    return value / 0\n",
+                "def divide(value: int):\n    return value / 0\n",
             )
             zip_file.writestr("demo/docs/README.md", "Documentation")
             zip_file.writestr("demo/node_modules/dep/index.js", "const ignored = 1;\n")
@@ -1092,7 +1278,7 @@ class ProjectUploadTests(unittest.TestCase):
                                 headers=headers,
                             )
                             self.assertEqual(score.status_code, 200)
-                            self.assertEqual(score.json()["score"], 100)
+                            self.assertEqual(score.json()["score"], 95)
 
                             proposal = client.post(
                                 f"/api/fix/project-uploads/{upload_id}/fix-suggestions",

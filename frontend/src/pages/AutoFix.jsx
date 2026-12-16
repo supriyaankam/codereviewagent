@@ -3,7 +3,14 @@ import PropTypes from 'prop-types';
 import { useAuth } from '../context/AuthContext';
 import CodeComparison from '../components/CodeComparison';
 import { buildAnalysisBatches } from '../utils/analysisBatches';
+import {
+  fixedCodeFilename,
+  isVerifiedAcceptedFix,
+  isVerifiedAcceptedProjectFile,
+  normalizeAutoFixResult,
+} from '../utils/autoFixResult';
 import { apiUrl } from '../services/api';
+import { getComplexityLabel, getScoreBreakdownExplanation } from '../utils/qualityScorePresentation';
 import '../styles/AutoFix.css';
 import '../styles/CodeReview.css';
 
@@ -39,20 +46,6 @@ function sameManifest(left, right) {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
-// ── helpers ───────────────────────────────────────────────────────────────────
-function diffLines(original, fixed) {
-  const origLines  = (original || '').split('\n');
-  const fixedLines = (fixed   || '').split('\n');
-  const maxLen     = Math.max(origLines.length, fixedLines.length);
-  const result     = [];
-  for (let i = 0; i < maxLen; i++) {
-    const o = origLines[i] ?? '';
-    const f = fixedLines[i] ?? '';
-    if (o !== f) result.push({ line: i + 1, original: o, fixed: f });
-  }
-  return result;
-}
-
 const SEVERITY_COLORS = {
   critical: 'danger',
   error:    'danger',
@@ -72,7 +65,7 @@ function ProjectQualityScore({ qualityScore }) {
           <div>
             <h6 className="fw-bold mb-1">Project quality score</h6>
             <p className="small text-secondary mb-0">
-              Calculated from confirmed findings and measured Python complexity in the analyzed files.
+              Calculated from unique static findings, accepted grounded AI findings marked high confidence, and available complexity metrics in the analyzed files. Matching static findings take precedence; high confidence does not prove an AI finding is correct.
               {` Coverage: ${qualityScore.coverage.analyzed}/${qualityScore.coverage.selected} selected files.`}
               {' '}A score of 100 does not guarantee that the project is bug-free.
             </p>
@@ -94,16 +87,17 @@ function ProjectQualityScore({ qualityScore }) {
           <summary className="small fw-semibold" style={{ cursor: 'pointer' }}>How this score was calculated</summary>
           <p className="small text-secondary mt-2 mb-1">
             {qualityScore.method.notes} Severity penalties: critical 20, error 12, warning 5,
-            info 1; Python complexity above 10 adds 2 points per step, capped at 30 per file.
+            info 1; available complexity above 10 adds 2 points per step, capped at 30 per file.
           </p>
           <p className="small text-secondary mb-1">
             Measured {qualityScore.metrics.nonblank_lines} nonblank lines across {qualityScore.metrics.analyzed_files} files.
-            {' '}Maximum measured Python function complexity: {
+            {' '}Maximum measured function complexity: {
               qualityScore.metrics.complexity_measurable
                 ? qualityScore.metrics.max_cyclomatic_complexity
                 : 'not available'
-            }.
+            }. {getComplexityLabel(qualityScore.metrics)}
           </p>
+          <p className="small text-secondary mb-1">{getScoreBreakdownExplanation()}</p>
           {qualityScore.coverage.failed > 0 && (
             <p className="small text-warning mb-1">
               {qualityScore.coverage.failed} file(s) failed analysis and are not represented in this score.
@@ -222,8 +216,13 @@ function ProjectFindings({ results, fixProposals, loading, onGenerateFix, onAppl
                   ) : (
                     <div className="mt-3">
                     <p className="small text-secondary mb-2">Step 7 · Review and apply fix</p>
+                      <p className="small mb-2">
+                        Proposal state: <strong className="text-capitalize">{proposal.lifecycle_state || 'generated'}</strong>
+                      </p>
                       <p className={`small ${proposal.validation.passed === false ? 'text-danger' : 'text-secondary'}`}>
-                        {proposal.validation.supported
+                        {proposal.validation.status === 'no_changes'
+                          ? 'No changes needed. '
+                          : proposal.validation.supported
                           ? (proposal.validation.passed ? 'Static validation passed. ' : 'Static validation failed. ')
                           : 'Unverified proposal. '}
                         {proposal.validation.message}
@@ -254,9 +253,13 @@ function ProjectFindings({ results, fixProposals, loading, onGenerateFix, onAppl
                             || !proposal.changed
                           }
                         >
-                          {proposal.validation.supported && proposal.validation.passed
+                          {!proposal.changed
+                            ? 'No changes to apply'
+                            : proposal.validation.supported && proposal.validation.passed
                             ? 'Apply fix'
-                            : 'Approve and apply unverified fix'}
+                            : proposal.validation.supported
+                              ? 'Approve despite failed validation'
+                              : 'Approve and apply unverified fix'}
                         </button>
                         <button
                           type="button"
@@ -346,38 +349,35 @@ ChangeTable.propTypes = {
   })).isRequired,
 };
 
-// ── CodeDiff ──────────────────────────────────────────────────────────────────
-function CodeDiff({ original, fixed }) {
-  const diffs    = diffLines(original, fixed);
-  const diffNums = new Set(diffs.map(d => d.line));
-  const lines    = (fixed || '').split('\n');
-  return (
-    <div className="code-diff font-monospace small">
-      {lines.map((line, i) => {
-        const lineNum = i + 1;
-        const changed = diffNums.has(lineNum);
-        return (
-          <div key={lineNum} className={`diff-line${changed ? ' diff-changed' : ''}`}>
-            <span className="diff-lineno">{lineNum}</span>
-            <span className="diff-marker">{changed ? '~' : ' '}</span>
-            <span>{line}</span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-CodeDiff.propTypes = {
-  original: PropTypes.string,
-  fixed: PropTypes.string,
-};
-
 // ── SingleFileResult ──────────────────────────────────────────────────────────
-function SingleFileResult({ result, onDownloadSingle }) {
+function SingleFileResult({ result, onAccept, onReject, onModify, onDownloadSingle }) {
   const [tab, setTab] = useState('diff');
+  const [isEditing, setIsEditing] = useState(false);
+  const [editedCode, setEditedCode] = useState(result.fixed_code);
   const hasChanges = result.original_code !== result.fixed_code;
   const issuesFound = result.issues_found ?? result.issues?.length ?? 0;
+  const proposalRejected = result.proposal_status === 'rejected'
+    || result.review_decision === 'rejected';
+  const proposalLanguageMismatch = result.proposal_status === 'language_mismatch';
+  const proposalUnavailable = result.proposal_status === 'unavailable';
+  const proposalUnsupported = result.proposal_status === 'unsupported';
+  const proposalVerified = result.proposal_status === 'verified';
+  const proposalInconclusive = result.proposal_status === 'inconclusive';
+  const accepted = isVerifiedAcceptedFix(result);
+  const canAccept = hasChanges
+    && proposalVerified
+    && result.validation?.status === 'passed'
+    && !proposalRejected;
+  const downloadFilename = fixedCodeFilename(result.filename || result.path, result.language);
+
+  async function saveModification() {
+    try {
+      await onModify(editedCode);
+      setIsEditing(false);
+    } catch {
+      // Keep the editor open so the user can correct the proposal and retry.
+    }
+  }
 
   return (
     <div className="card border-0 shadow-sm mb-4">
@@ -391,9 +391,37 @@ function SingleFileResult({ result, onDownloadSingle }) {
               {issuesFound} issue{issuesFound !== 1 ? 's' : ''} found
             </span>
           )}
-          {hasChanges ? (
+          {proposalLanguageMismatch ? (
+            <span className="badge bg-danger-subtle text-danger">
+              <i className="bi bi-x-circle me-1"></i>Language mismatch
+            </span>
+          ) : proposalRejected ? (
+            <span className="badge bg-danger-subtle text-danger">
+              <i className="bi bi-x-circle me-1"></i>Fix rejected
+            </span>
+          ) : accepted ? (
+            <span className="badge bg-success-subtle text-success">
+              <i className="bi bi-check-circle me-1"></i>Verified and accepted
+            </span>
+          ) : proposalUnsupported ? (
+            <span className="badge bg-warning-subtle text-warning">
+              <i className="bi bi-question-circle me-1"></i>Unsupported language
+            </span>
+          ) : proposalInconclusive ? (
+            <span className="badge bg-warning-subtle text-warning">
+              <i className="bi bi-exclamation-circle me-1"></i>Validation unavailable
+            </span>
+          ) : hasChanges && proposalVerified ? (
             <span className="badge bg-info-subtle text-info">
-              <i className="bi bi-pencil-square me-1"></i>Fix proposed — verify
+              <i className="bi bi-check-circle me-1"></i>Validation passed — awaiting acceptance
+            </span>
+          ) : hasChanges ? (
+            <span className="badge bg-info-subtle text-info">
+              <i className="bi bi-pencil-square me-1"></i>Fix proposed — not verified
+            </span>
+          ) : proposalUnavailable ? (
+            <span className="badge bg-warning-subtle text-warning">
+              <i className="bi bi-exclamation-circle me-1"></i>No proposal accepted
             </span>
           ) : issuesFound > 0 ? (
             <span className="badge bg-danger-subtle text-danger">
@@ -410,16 +438,109 @@ function SingleFileResult({ result, onDownloadSingle }) {
             </span>
           )}
         </div>
-        <button className="btn btn-sm btn-outline-primary" onClick={() => onDownloadSingle(result)}>
-          <i className="bi bi-download me-1"></i>{hasChanges ? 'Download proposed file' : 'Download original file'}
-        </button>
+        {accepted && downloadFilename && (
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-primary"
+            onClick={() => onDownloadSingle(result)}
+          >
+            <i className="bi bi-download me-1"></i>Download Fixed Code
+          </button>
+        )}
       </div>
 
-      {hasChanges ? (
+      {isEditing ? (
+        <div className="mb-3">
+          <label className="form-label small fw-semibold" htmlFor="modified-fixed-code">
+            Modify proposed {result.language} source
+          </label>
+          <textarea
+            id="modified-fixed-code"
+            className="form-control font-monospace autofix-textarea"
+            value={editedCode}
+            onChange={(event) => setEditedCode(event.target.value)}
+            spellCheck={false}
+            rows={16}
+          />
+          <div className="d-flex gap-2 mt-2">
+            <button type="button" className="btn btn-sm btn-primary" onClick={saveModification}>
+              Save and revalidate
+            </button>
+            <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => {
+              setEditedCode(result.fixed_code);
+              setIsEditing(false);
+            }}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : hasChanges ? (
         <div className="px-4 pt-3 pb-0">
-          <div className="alert alert-info py-2 small mb-0" role="status">
-            <i className="bi bi-info-circle me-2"></i>
-            A change was proposed. Review it, then rerun analysis on the proposed code to check whether the findings are resolved.
+        <div className={`alert ${proposalRejected ? 'alert-danger' : 'alert-info'} py-2 small mb-0`} role="status">
+          <i className={`bi ${proposalRejected ? 'bi-x-circle' : 'bi-info-circle'} me-2`}></i>
+          {proposalRejected
+            ? 'This fix was rejected. It cannot be downloaded as verified fixed code.'
+            : 'Review the proposed source. Download is enabled only after validation passes and you accept the fix.'}
+            {result.validation?.status && (
+              <p className="mb-0 mt-1">
+                {result.validation.status === 'passed'
+                  ? 'Available independent static checks passed; this does not certify the fix is correct.'
+                  : result.validation.status === 'failed'
+                    ? 'Independent static validation failed; do not treat this proposal as verified.'
+                    : 'This proposal could not be independently verified.'}
+                {' '}{result.validation.message}
+              </p>
+            )}
+            {result.validation?.status === 'passed' && (
+              <p className="mb-0 mt-1">
+                Successfully fixed: {result.validation.resolved_findings ?? 'verified'}.
+                {' '}Still unresolved: {result.validation.unresolved_findings ?? 0}.
+                {' '}New findings: {result.validation.introduced_findings ?? 0}.
+              </p>
+            )}
+            {result.validation?.status === 'failed' && (
+              <p className="mb-0 mt-1">
+                Not fixed: {result.validation.unresolved_findings ?? 'unverified'}.
+                {' '}New findings: {result.validation.introduced_findings ?? 0}.
+              </p>
+            )}
+          </div>
+        </div>
+      ) : proposalLanguageMismatch ? (
+        <div className="px-4 pt-3 pb-0">
+          <div className="alert alert-danger py-2 small mb-0" role="status">
+            <i className="bi bi-x-circle me-2"></i>
+            Language mismatch detected. The source was preserved and no fix was generated.
+            {result.validation?.message && <span> {result.validation.message}</span>}
+          </div>
+        </div>
+      ) : proposalRejected ? (
+        <div className="px-4 pt-3 pb-0">
+          <div className="alert alert-danger py-2 small mb-0" role="status">
+            <i className="bi bi-x-circle me-2"></i>
+            The proposed fix was rejected during validation. No changes were applied; the original source is shown below.
+          </div>
+        </div>
+      ) : proposalUnsupported ? (
+        <div className="px-4 pt-3 pb-0">
+          <div className="alert alert-warning py-2 small mb-0" role="status">
+            <i className="bi bi-question-circle me-2"></i>
+            This language does not have the parser-backed validation required for Auto-Fix.
+          </div>
+        </div>
+      ) : proposalInconclusive ? (
+        <div className="px-4 pt-3 pb-0">
+          <div className="alert alert-warning py-2 small mb-0" role="status">
+            <i className="bi bi-exclamation-circle me-2"></i>
+            Validation was unavailable. No candidate can be accepted or downloaded as verified code.
+            {result.validation?.message && <span> {result.validation.message}</span>}
+          </div>
+        </div>
+      ) : proposalUnavailable ? (
+        <div className="px-4 pt-3 pb-0">
+          <div className="alert alert-warning py-2 small mb-0" role="status">
+            <i className="bi bi-exclamation-circle me-2"></i>
+            No valid proposal was accepted. No changes were applied; the original source is shown below.
           </div>
         </div>
       ) : issuesFound > 0 ? (
@@ -454,10 +575,43 @@ function SingleFileResult({ result, onDownloadSingle }) {
       )}
 
       <div className="card-body p-4">
+        {result.provider && (
+          <p className="small text-secondary mb-2">Provider: {result.provider}</p>
+        )}
+        {hasChanges && (
+          <div className="d-flex gap-2 flex-wrap mb-3">
+            <button
+              type="button"
+              className="btn btn-sm btn-success"
+              onClick={onAccept}
+              disabled={!canAccept || accepted}
+            >
+              {accepted ? 'Accepted' : 'Accept verified fix'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-danger"
+              onClick={onReject}
+              disabled={accepted || result.review_decision === 'rejected'}
+            >
+              Reject fix
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-secondary"
+              onClick={() => {
+                setEditedCode(result.fixed_code);
+                setIsEditing(true);
+              }}
+            >
+              Modify
+            </button>
+          </div>
+        )}
         <ul className="nav nav-tabs mb-3">
           {[
             { key: 'diff',     label: hasChanges ? 'Proposed Code' : 'Current Code', icon: 'bi-file-earmark-code' },
-            { key: 'changes',  label: `Changes (${result.changes?.length ?? 0})`, icon: 'bi-list-ul' },
+            { key: 'changes',  label: `Changes (${result.changes.length})`, icon: 'bi-list-ul' },
             { key: 'original', label: 'Original',      icon: 'bi-file-earmark' },
           ].map(({ key, label, icon }) => (
             <li key={key} className="nav-item">
@@ -471,10 +625,21 @@ function SingleFileResult({ result, onDownloadSingle }) {
           ))}
         </ul>
 
-        {tab === 'diff'     && <CodeDiff original={result.original_code} fixed={result.fixed_code} />}
+        {tab === 'diff'     && (
+          <CodeComparison
+            original={result.original_code}
+            proposed={result.fixed_code}
+            language={result.language}
+          />
+        )}
         {tab === 'changes'  && <ChangeTable changes={result.changes} />}
         {tab === 'original' && (
           <pre className="code-block font-monospace small mb-0">{result.original_code}</pre>
+        )}
+        {!hasChanges && result.issues_found === 0 && (
+          <p className="small text-success mt-3 mb-0" role="status">
+            The current source is already clean; no fix or download is needed.
+          </p>
         )}
       </div>
     </div>
@@ -487,10 +652,21 @@ SingleFileResult.propTypes = {
     path: PropTypes.string,
     language: PropTypes.string,
     issues_found: PropTypes.number,
+    change_count: PropTypes.number,
     issues: PropTypes.arrayOf(PropTypes.object),
     ai_available: PropTypes.bool,
     summary: PropTypes.string,
     error: PropTypes.string,
+    proposal_status: PropTypes.oneOf([
+      'proposed',
+      'unchanged',
+      'rejected',
+      'unsupported',
+      'language_mismatch',
+      'verified',
+      'inconclusive',
+      'unavailable',
+    ]),
     changes: PropTypes.arrayOf(PropTypes.shape({
       line: PropTypes.number,
       original: PropTypes.string,
@@ -499,7 +675,26 @@ SingleFileResult.propTypes = {
     })),
     original_code: PropTypes.string,
     fixed_code: PropTypes.string,
+    review_decision: PropTypes.oneOf(['accepted', 'rejected']),
+    provider: PropTypes.string,
+    validation: PropTypes.shape({
+      status: PropTypes.oneOf([
+        'passed',
+        'failed',
+        'unverified',
+        'unsupported',
+        'no_changes',
+        'language_mismatch',
+      ]),
+      message: PropTypes.string,
+      resolved_findings: PropTypes.number,
+      unresolved_findings: PropTypes.number,
+      introduced_findings: PropTypes.number,
+    }),
   }).isRequired,
+  onAccept: PropTypes.func.isRequired,
+  onReject: PropTypes.func.isRequired,
+  onModify: PropTypes.func.isRequired,
   onDownloadSingle: PropTypes.func.isRequired,
 };
 
@@ -663,7 +858,8 @@ export default function AutoFix() {
         throw new Error(txt);
       }
       const data = await res.json();
-      setResults(Array.isArray(data) ? data : [data]);
+      const results = Array.isArray(data) ? data : [data];
+      setResults(results.map((result) => normalizeAutoFixResult(result, result.original_code)));
     } catch (err) {
       setError(err.message || 'Upload failed. Is the backend running?');
     } finally {
@@ -1016,7 +1212,12 @@ export default function AutoFix() {
       if (!response.ok) throw new Error(await responseError(response));
       const applied = await response.json();
       setLastBackup({ backupId: applied.backup_id, path: applied.path });
-      setLastAppliedFile({ path: applied.path, code: applied.updated_code });
+      setLastAppliedFile({
+        path: applied.path,
+        code: applied.updated_code,
+        accepted: true,
+        validation: proposal.validation,
+      });
       const updatedProjectFiles = projectFiles.map((item) => (
         item.path === applied.path ? { ...item, size: applied.size } : item
       ));
@@ -1034,6 +1235,8 @@ export default function AutoFix() {
           [proposalKey]: {
             ...proposal,
             status: 'applied',
+            lifecycle_state: applied.lifecycle_state || 'applied',
+            lifecycle_history: applied.lifecycle_history || proposal.lifecycle_history,
             validation: proposal.validation || {},
           },
         };
@@ -1059,9 +1262,38 @@ export default function AutoFix() {
     }
   }, [currentUser, handleAnalyzeProject, handleCheckQualityScore, projectFiles, uploadId]);
 
-  const handleRejectFix = useCallback((key) => {
-    setFixProposals((current) => ({ ...current, [key]: { status: 'rejected' } }));
-  }, []);
+  const handleRejectFix = useCallback(async (key) => {
+    if (!uploadId || !currentUser) return;
+    const proposal = fixProposals[key];
+    if (!proposal?.proposal_id) return;
+    setLoading(true);
+    setError('');
+    try {
+      const token = await currentUser.getIdToken();
+      const response = await fetch(
+        apiUrl(`/api/fix/project-uploads/${uploadId}/fix-suggestions/${proposal.proposal_id}/reject`),
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
+      if (!response.ok) throw new Error(await responseError(response));
+      const rejected = await response.json();
+      setFixProposals((current) => ({
+        ...current,
+        [key]: {
+          ...proposal,
+          status: 'rejected',
+          lifecycle_state: rejected.lifecycle_state || 'rejected',
+          lifecycle_history: rejected.lifecycle_history || proposal.lifecycle_history,
+        },
+      }));
+    } catch (rejectError) {
+      setError(rejectError.message || 'Could not reject the fix proposal.');
+    } finally {
+      setLoading(false);
+    }
+  }, [currentUser, fixProposals, uploadId]);
 
   const handleRestoreBackup = useCallback(async () => {
     if (!uploadId || !currentUser || !lastBackup) return;
@@ -1119,7 +1351,7 @@ export default function AutoFix() {
         throw new Error(txt);
       }
       const data = await res.json();
-      setResults([data]);
+      setResults([normalizeAutoFixResult(data, manualCode)]);
     } catch (err) {
       setError(err.message || 'Fix failed. Is the backend running?');
     } finally {
@@ -1128,18 +1360,75 @@ export default function AutoFix() {
   }, [currentUser, manualCode, manualLang]);
 
   // ── download helpers ──────────────────────────────────────────────────
+  function updateSingleResult(index, patch) {
+    setResults((current) => current?.map((result, resultIndex) => (
+      resultIndex === index ? { ...result, ...patch } : result
+    )));
+  }
+
+  function handleAcceptSingle(index) {
+    const result = results?.[index];
+    if (
+      !result
+      || result.proposal_status !== 'verified'
+      || result.validation?.status !== 'passed'
+      || result.fixed_code === result.original_code
+    ) return;
+    updateSingleResult(index, { review_decision: 'accepted' });
+  }
+
+  function handleRejectSingle(index) {
+    updateSingleResult(index, { review_decision: 'rejected' });
+  }
+
+  const handleModifySingle = useCallback(async (index, proposedCode) => {
+    const result = results?.[index];
+    if (!result || !currentUser) throw new Error('Sign in before revalidating modified code.');
+    try {
+      const token = await currentUser.getIdToken();
+      const response = await fetch(apiUrl('/api/fix/code/validate'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          original_code: result.original_code,
+          proposed_code: proposedCode,
+          language: result.language,
+        }),
+      });
+      if (!response.ok) throw new Error(await responseError(response));
+      const validationResult = await response.json();
+      const updated = normalizeAutoFixResult({
+        ...result,
+        fixed_code: proposedCode,
+        proposal_status: validationResult.proposal_status,
+        validation: validationResult.validation,
+        review_decision: null,
+        summary: validationResult.validation?.message || 'Modified source was revalidated.',
+      }, result.original_code);
+      updateSingleResult(index, updated);
+      setError('');
+    } catch (validationError) {
+      setError(validationError.message || 'Modified source could not be revalidated.');
+      throw validationError;
+    }
+  }, [currentUser, results]);
+
   function handleDownloadSingle(result) {
-    const content  = result.fixed_code || result.original_code || '';
-    const filename = `fixed_${result.filename || result.path || 'code.txt'}`;
-    const blob = new Blob([content], { type: 'text/plain' });
+    if (!isVerifiedAcceptedFix(result)) return;
+    const filename = fixedCodeFilename(result.filename || result.path, result.language);
+    if (!filename) return;
+    const blob = new Blob([result.fixed_code], { type: 'text/plain;charset=utf-8' });
     const url  = URL.createObjectURL(blob);
     const a    = document.createElement('a');
     a.href = url; a.download = filename; a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
   function handleDownloadAppliedFile() {
-    if (!lastAppliedFile) return;
+    if (!isVerifiedAcceptedProjectFile(lastAppliedFile)) return;
     const blob = new Blob([lastAppliedFile.code], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
@@ -1149,37 +1438,8 @@ export default function AutoFix() {
     URL.revokeObjectURL(url);
   }
 
-  async function handleDownloadZip() {
-    if (!file) return;
-    setLoading(true);
-    try {
-      if (!currentUser) throw new Error('Sign in before downloading fixed files.');
-      const token = await currentUser.getIdToken();
-      const fd = new FormData();
-      fd.append('file', file);
-      fd.append('download', 'true');
-      const res = await fetch(apiUrl('/api/fix/upload'), {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: fd,
-      });
-      if (!res.ok) throw new Error(`ZIP download failed (HTTP ${res.status})`);
-      const blob = await res.blob();
-      const url  = URL.createObjectURL(blob);
-      const name = (file.name.replace(/\.zip$/i, '') || 'project') + '_fixed.zip';
-      const a    = document.createElement('a');
-      a.href = url; a.download = name; a.click();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
   const totalIssues  = results?.reduce((s, r) => s + (r.issues_found ?? r.issues?.length ?? 0), 0) ?? 0;
   const totalChanges = results?.reduce((s, r) => s + (r.changes?.length ?? 0), 0) ?? 0;
-  const multiFile    = results && results.length > 1 && !folderFiles.length && !analysisSummary;
   const folderTotalBytes = folderFiles.reduce((total, item) => total + item.size, 0);
   const selectedProjectBytes = projectFiles
     .filter(item => selectedProjectFiles.includes(item.index))
@@ -1310,16 +1570,6 @@ export default function AutoFix() {
                     {loading
                       ? <span className="spinner-border spinner-border-sm" role="status" aria-label="Uploading project archive" />
                       : <><i className="bi bi-folder2-open me-1" />Project workflow</>}
-                  </button>
-                )}
-                {results && !analysisSummary && file.name.toLowerCase().endsWith('.zip') && (
-                  <button
-                    className="btn btn-outline-primary"
-                    onClick={handleDownloadZip}
-                    disabled={loading}
-                    title="Download all fixed files as ZIP"
-                  >
-                    <i className="bi bi-file-zip"></i>
                   </button>
                 )}
               </div>
@@ -1513,7 +1763,7 @@ export default function AutoFix() {
               <div className="alert alert-success small d-flex justify-content-between align-items-center flex-wrap gap-2" role="status">
                 <span><i className="bi bi-check-circle me-2" />{fixStatus}</span>
                 <div className="d-flex gap-2">
-                  {lastAppliedFile && (
+                  {isVerifiedAcceptedProjectFile(lastAppliedFile) && (
                     <button type="button" className="btn btn-sm btn-outline-success" onClick={handleDownloadAppliedFile}>
                       Download updated file
                     </button>
@@ -1578,14 +1828,6 @@ export default function AutoFix() {
                   ))}
                 </div>
 
-                {multiFile && (
-                  <div className="d-flex justify-content-end mb-3">
-                    <button className="btn btn-primary btn-sm px-4" onClick={handleDownloadZip} disabled={loading}>
-                      <i className="bi bi-file-zip me-2"></i>Download Processed Files (.zip)
-                    </button>
-                  </div>
-                )}
-
                 {analysisSummary ? (
                   <ProjectFindings
                     results={results}
@@ -1596,7 +1838,14 @@ export default function AutoFix() {
                     onRejectFix={handleRejectFix}
                   />
                 ) : results.map((r, i) => (
-                  <SingleFileResult key={i} result={r} onDownloadSingle={handleDownloadSingle} />
+                  <SingleFileResult
+                    key={i}
+                    result={r}
+                    onAccept={() => handleAcceptSingle(i)}
+                    onReject={() => handleRejectSingle(i)}
+                    onModify={(code) => handleModifySingle(i, code)}
+                    onDownloadSingle={handleDownloadSingle}
+                  />
                 ))}
               </>
             )}
@@ -1679,7 +1928,14 @@ export default function AutoFix() {
           {/* Right: results */}
           <div className="col-12 col-lg-6">
             {results?.map((r, i) => (
-              <SingleFileResult key={i} result={r} onDownloadSingle={handleDownloadSingle} />
+              <SingleFileResult
+                key={i}
+                result={r}
+                onAccept={() => handleAcceptSingle(i)}
+                onReject={() => handleRejectSingle(i)}
+                onModify={(code) => handleModifySingle(i, code)}
+                onDownloadSingle={handleDownloadSingle}
+              />
             ))}
             {!results && !error && !loading && (
               <div className="text-center py-5 text-secondary">

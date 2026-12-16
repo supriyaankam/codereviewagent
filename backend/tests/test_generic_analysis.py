@@ -1,10 +1,13 @@
 import unittest
+from unittest.mock import patch
 
 from app.analyzers.language_analyzer import (
     canonical_language,
     check_language_syntax,
     detect_source_language,
 )
+from app.analyzers.tree_sitter_semantic_analyzer import analyze_tree_sitter_semantics
+from app.analyzers.tree_sitter_value_tracker import analyze_tree_sitter_value_tracking
 from app.analyzers.python_analyzer import run_ast_analysis, run_pylint_analysis
 from app.analyzers.security_analyzer import run_secret_detection
 from app.services.team_standard_analyzer import analyze_team_standards
@@ -12,9 +15,51 @@ from app.services.auto_fix_service import _extract_fix_region
 from app.services.code_analyzer import analyze_code
 from app.services.quality_score import calculate_quality_score
 from app.routers.reviews import _fix_validation
+from tree_sitter_language_pack import get_parser
 
 
 class GenericAnalysisTests(unittest.TestCase):
+    def test_tree_sitter_parser_is_reused_within_analysis_but_not_across_analyses(self):
+        examples = (
+            ("javascript", "const value = [1, 2][0];\n"),
+            ("cpp", "int main() { int value = 1; return value; }\n"),
+        )
+        original_get_parser = get_parser
+        parse_calls = []
+
+        class CountingParser:
+            def __init__(self, parser_name):
+                self.parser_name = parser_name
+                self.parser = original_get_parser(parser_name)
+
+            def parse(self, source):
+                parse_calls.append(self.parser_name)
+                return self.parser.parse(source)
+
+        with patch(
+            "app.analyzers.language_analyzer.get_parser",
+            side_effect=lambda parser_name: CountingParser(parser_name),
+        ):
+            for language, code in examples:
+                with self.subTest(language=language):
+                    parse_calls.clear()
+                    self.assertTrue(analyze_code(language, code)["supported"])
+                    self.assertEqual(len(parse_calls), 1)
+
+                    self.assertTrue(analyze_code(language, code)["supported"])
+                    self.assertEqual(len(parse_calls), 2)
+
+    def test_python_alias_uses_the_full_python_analysis_pipeline(self):
+        result = analyze_code("py", "def f():\n    return missing_name\n")
+
+        self.assertEqual(result["language"], "python")
+        self.assertIn("pylint", result["capabilities"])
+        self.assertTrue(any(
+            issue["source"] == "pylint"
+            and "undefined-variable" in issue["title"]
+            for issue in result["issues"]
+        ))
+
     def test_c_cpp_and_csharp_have_distinct_canonical_names(self):
         self.assertEqual(canonical_language("C"), "c")
         self.assertEqual(canonical_language("C++"), "cpp")
@@ -36,6 +81,57 @@ class GenericAnalysisTests(unittest.TestCase):
             detected = detect_source_language(code)
             self.assertEqual(detected["status"], "detected")
             self.assertEqual(detected["detected_language"], language)
+
+    def test_java_return_book_does_not_leave_borrowed_field_true(self):
+        source = (
+            "class Book {\n"
+            "    private boolean isBorrowed;\n"
+            "    public void returnBook() {\n"
+            "        isBorrowed = true;\n"
+            "    }\n"
+            "}\n"
+        )
+
+        result = analyze_code("java", source)
+        findings = [
+            issue for issue in result["issues"]
+            if issue["title"] == "Borrowed state remains true after returnBook"
+        ]
+
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0]["category"], "correctness")
+        self.assertEqual(findings[0]["line"], 4)
+        self.assertEqual(findings[0]["column"], 9)
+        self.assertIn("isBorrowed", findings[0]["description"])
+        self.assertIn("false", findings[0]["recommendation"])
+
+    def test_java_return_and_borrow_state_assignments_are_distinguished(self):
+        examples = (
+            "class Book { boolean borrowed; void returnBook() { borrowed = false; } }",
+            "class Book { boolean borrowed; void borrowBook() { borrowed = true; } }",
+        )
+
+        for source in examples:
+            with self.subTest(source=source):
+                result = analyze_code("java", source)
+                self.assertFalse(any(
+                    issue["title"] == "Borrowed state remains true after returnBook"
+                    for issue in result["issues"]
+                ))
+
+    def test_java_return_book_rule_ignores_unrelated_boolean_assignments(self):
+        examples = (
+            "class Book { boolean favorite; void returnBook() { favorite = true; } }",
+            "class Book { boolean borrowed; void markBorrowed() { borrowed = true; } }",
+        )
+
+        for source in examples:
+            with self.subTest(source=source):
+                result = analyze_code("java", source)
+                self.assertFalse(any(
+                    issue["title"] == "Borrowed state remains true after returnBook"
+                    for issue in result["issues"]
+                ))
 
     def test_shared_typescript_and_cpp_syntax_is_reported_as_ambiguous(self):
         typescript = detect_source_language("const count: number = 1;")
@@ -87,7 +183,7 @@ class GenericAnalysisTests(unittest.TestCase):
 
     def test_shared_tree_sitter_zero_divisor_rule_covers_every_supported_parser(self):
         examples = {
-            "python": ("def calculate(value):\n    return value / 0\n", 2),
+            "python": ("def calculate(value: int):\n    return value / 0\n", 2),
             "javascript": ("function calculate(value) {\n  return value / 0;\n}\n", 2),
             "typescript": (
                 "function calculate(value: number): number {\n  return value / 0;\n}\n",
@@ -105,7 +201,7 @@ class GenericAnalysisTests(unittest.TestCase):
             "cpp": ("double calculate(double value) {\n  return value / 0;\n}\n", 2),
             "go": ("package main\nfunc calculate(value int) int {\n  return value / 0\n}\n", 3),
             "rust": ("fn calculate(value: i32) -> i32 {\n  value / 0\n}\n", 2),
-            "ruby": ("def calculate(value)\n  value / 0\nend\n", 2),
+            "ruby": ("def calculate(value)\n  1 / 0\nend\n", 2),
             "php": ("<?php\n$result = $value / 0;\n", 2),
             "swift": ("func calculate(_ value: Int) -> Int {\n  value / 0\n}\n", 2),
             "kotlin": ("fun calculate(value: Int): Int {\n  value / 0\n}\n", 2),
@@ -128,7 +224,7 @@ class GenericAnalysisTests(unittest.TestCase):
 
     def test_constant_zero_expressions_are_detected_for_every_supported_parser(self):
         examples = {
-            "python": "def f(value):\n    return value / (2 - 2)\n",
+            "python": "def f(value: int):\n    return value / (2 - 2)\n",
             "javascript": "function f(value) { return value / (2 - 2); }",
             "typescript": "function f(value: number) { return value / (2 - 2); }",
             "java": "class A { int f(int value) { return value / (2 - 2); } }",
@@ -137,7 +233,7 @@ class GenericAnalysisTests(unittest.TestCase):
             "cpp": "int f(int value) { return value / (2 - 2); }",
             "go": "package main\nfunc f(value int) int { return value / (2 - 2) }",
             "rust": "fn f(value: i32) -> i32 { value / (2 - 2) }",
-            "ruby": "def f(value)\n  value / (2 - 2)\nend",
+            "ruby": "def f(value)\n  1 / (2 - 2)\nend",
             "php": "<?php function f($value) { return $value / (2 - 2); }",
             "swift": "func f(_ value: Int) -> Int { return value / (2 - 2) }",
             "kotlin": "fun f(value: Int): Int { return value / (2 - 2) }",
@@ -185,7 +281,7 @@ class GenericAnalysisTests(unittest.TestCase):
     def test_python_floor_division_by_zero_remains_detected(self):
         result = analyze_code(
             "python",
-            "def divide(value):\n    return value // 0\n",
+            "def divide(value: int):\n    return value // 0\n",
         )
         findings = [
             issue for issue in result["issues"]
@@ -254,6 +350,107 @@ class GenericAnalysisTests(unittest.TestCase):
         score = calculate_quality_score(source, "javascript", [], result["issues"])
 
         self.assertEqual(score["score"], 95)
+        finding = next(
+            issue for issue in result["issues"]
+            if issue["title"] == "Division or remainder by zero literal"
+        )
+        self.assertEqual(finding["category"], "correctness")
+        self.assertEqual(finding["line"], 1)
+        self.assertEqual(finding["column"], source.rindex("numerator") + 1)
+        self.assertEqual(score["categories"]["correctness"], 95)
+        self.assertEqual(score["categories"]["maintainability"], 100)
+
+    def test_operator_overloads_and_unknown_python_operands_are_not_assumed_numeric(self):
+        examples = (
+            (
+                "python",
+                "class Safe:\n"
+                "    def __truediv__(self, divisor):\n"
+                "        return 0\n"
+                "def calculate(value: Safe):\n"
+                "    return value / 0\n",
+            ),
+            (
+                "cpp",
+                "struct Safe { int operator/(int divisor) const { return 0; } };\n"
+                "int calculate(Safe value) { return value / 0; }\n",
+            ),
+            (
+                "rust",
+                "use std::ops::Div;\n"
+                "struct Safe;\n"
+                "impl Div<i32> for Safe {\n"
+                "    type Output = i32;\n"
+                "    fn div(self, divisor: i32) -> i32 { if divisor == 0 { 0 } else { 1 / divisor } }\n"
+                "}\n"
+                "fn calculate(value: Safe) -> i32 { value / 0 }\n",
+            ),
+            (
+                "python",
+                "def calculate(value):\n"
+                "    return value / 0\n",
+            ),
+        )
+
+        for language, source in examples:
+            with self.subTest(language=language, source=source):
+                findings = analyze_tree_sitter_semantics(language, source)
+                self.assertFalse(any(
+                    issue.title == "Division or remainder by zero literal"
+                    for issue in findings
+                ))
+
+    def test_numeric_zero_variables_and_aliases_remain_findings_for_overload_languages(self):
+        source = (
+            "def calculate(value: int):\n"
+            "    zero = 0\n"
+            "    divisor = zero\n"
+            "    return value / divisor\n"
+        )
+        findings = analyze_tree_sitter_value_tracking("python", source)
+
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].category.value, "correctness")
+        self.assertEqual(findings[0].line, 4)
+        self.assertEqual(findings[0].column, source.splitlines()[3].index("value") + 1)
+
+        literal_findings = analyze_tree_sitter_semantics(
+            "python",
+            "def calculate():\n    return 1 / 0\n",
+        )
+        self.assertEqual(len(literal_findings), 1)
+        self.assertEqual(literal_findings[0].category.value, "correctness")
+
+    def test_explicitly_typed_local_operands_keep_literal_zero_findings(self):
+        examples = {
+            "python": (
+                "def calculate():\n"
+                "    value: int = 1\n"
+                "    return value / 0\n"
+            ),
+            "cpp": "int calculate() { int value = 1; return value / 0; }\n",
+            "rust": "fn calculate() -> i32 { let value: i32 = 1; value / 0 }\n",
+            "python_inferred": (
+                "def calculate():\n"
+                "    value = 1\n"
+                "    return value / 0\n"
+            ),
+            "ruby": "def calculate\n  value = 1\n  value / 0\nend\n",
+        }
+        for language, source in examples.items():
+            resolved_language = (
+                "python" if language == "python_inferred" else language
+            )
+            with self.subTest(language=language):
+                findings = [
+                    issue for issue in analyze_tree_sitter_semantics(
+                        resolved_language,
+                        source,
+                    )
+                    if issue.title == "Division or remainder by zero literal"
+                ]
+                self.assertEqual(len(findings), 1)
+                self.assertEqual(findings[0].category.value, "correctness")
 
     def test_constant_zero_expression_reaches_existing_quality_score(self):
         source = "function calculate(numerator) { return numerator / (2 - 2); }\n"
@@ -326,6 +523,40 @@ class GenericAnalysisTests(unittest.TestCase):
         )
         self.assertEqual(undefined[0]["severity"], "error")
         self.assertIn("Declare or import", undefined[0]["recommendation"])
+
+    def test_javascript_function_and_array_callback_parameters_resolve_by_scope(self):
+        source = (
+            "const records = [{ name: 'Ada' }];\n"
+            "function render(prefix) {\n"
+            "  const formatted = records.map(record => {\n"
+            "    const suffix = record.name;\n"
+            "    return function transform(index) {\n"
+            "      return prefix + suffix + index + missingInNested;\n"
+            "    };\n"
+            "  });\n"
+            "  return formatted;\n"
+            "}\n"
+            "records.forEach((record, position) => console.log(record.name, position));\n"
+            "{\n"
+            "  const blockValue = 1;\n"
+            "  console.log(blockValue);\n"
+            "}\n"
+            "console.log(blockValue);\n"
+        )
+
+        result = analyze_code("javascript", source)
+        undefined = [
+            issue for issue in result["issues"]
+            if issue["title"].startswith("Likely undefined variable:")
+        ]
+
+        self.assertEqual(
+            [(issue["title"], issue["line"]) for issue in undefined],
+            [
+                ("Likely undefined variable: missingInNested", 6),
+                ("Likely undefined variable: blockValue", 16),
+            ],
+        )
 
     def test_javascript_assignment_in_if_and_while_conditions_is_reported(self):
         source = (
@@ -407,6 +638,42 @@ class GenericAnalysisTests(unittest.TestCase):
         self.assertEqual([issue["line"] for issue in findings], [4, 5])
         self.assertTrue(all(issue["severity"] == "error" for issue in findings))
         self.assertTrue(all(issue["recommendation"] for issue in findings))
+
+    def test_javascript_const_null_alias_is_reported_but_shadowed_and_optional_uses_are_safe(self):
+        source = (
+            "const absent = null;\n"
+            "absent.value;\n"
+            "absent?.value;\n"
+            "function read(absent) { return absent.value; }\n"
+            "const present = { value: 1 };\n"
+            "present.value;\n"
+        )
+
+        result = analyze_code("javascript", source)
+        findings = [
+            issue for issue in result["issues"]
+            if issue["title"] == "Property access on null"
+        ]
+
+        self.assertEqual([issue["line"] for issue in findings], [2])
+
+    def test_javascript_literal_array_index_checks_are_bounded_and_conservative(self):
+        source = (
+            "[1, 2][2];\n"
+            "[1, 2][-1];\n"
+            "[1, 2][1];\n"
+            "const values = [1, 2]; values[5];\n"
+            "[1, , 2][2];\n"
+        )
+
+        result = analyze_code("javascript", source)
+        findings = [
+            issue for issue in result["issues"]
+            if issue["title"] == "Array index may be out of range"
+        ]
+
+        self.assertEqual([issue["line"] for issue in findings], [1, 2])
+        self.assertTrue(all(issue["severity"] == "warning" for issue in findings))
 
     def test_javascript_string_indexes_and_char_at_report_only_visible_out_of_range_indexes(self):
         source = (
@@ -628,6 +895,74 @@ class GenericAnalysisTests(unittest.TestCase):
 
         self.assertIn("Use of eval()", [issue.title for issue in issues])
 
+    def test_python_optional_function_results_are_flagged_at_unsafe_access(self):
+        source = (
+            "def lookup_user(users: dict, user_id):\n"
+            "    return users.get(user_id)\n"
+            "\n"
+            "def read_name(users, user_id):\n"
+            "    return lookup_user(users, user_id)['name']\n"
+            "\n"
+            "def lookup_profile(user_id):\n"
+            "    if user_id:\n"
+            "        return {'name': 'Ada'}\n"
+            "\n"
+            "def read_profile(user_id):\n"
+            "    profile = lookup_profile(user_id)\n"
+            "    return profile.name\n"
+        )
+
+        result = analyze_code("python", source)
+        findings = [
+            issue for issue in result["issues"]
+            if issue["title"] == "Possible None dereference"
+        ]
+
+        self.assertEqual(len(findings), 2)
+        by_line = {issue["line"]: issue for issue in findings}
+        lookup_line = 5
+        profile_line = 13
+        self.assertEqual(set(by_line), {lookup_line, profile_line})
+        self.assertEqual(by_line[lookup_line]["category"], "correctness")
+        self.assertEqual(by_line[lookup_line]["severity"], "error")
+        self.assertEqual(
+            by_line[lookup_line]["column"],
+            source.splitlines()[lookup_line - 1].index("[") + 1,
+        )
+        self.assertEqual(
+            by_line[profile_line]["column"],
+            source.splitlines()[profile_line - 1].index(".") + 1,
+        )
+
+    def test_python_optional_function_results_are_not_flagged_after_none_guards(self):
+        source = (
+            "def lookup_user(users, user_id):\n"
+            "    return users.get(user_id)\n"
+            "\n"
+            "def read_name(users, user_id):\n"
+            "    user = lookup_user(users, user_id)\n"
+            "    if user is None:\n"
+            "        return None\n"
+            "    return user['name']\n"
+            "\n"
+            "def lookup_profile(user_id):\n"
+            "    if user_id:\n"
+            "        return {'name': 'Ada'}\n"
+            "\n"
+            "def read_profile(user_id):\n"
+            "    profile = lookup_profile(user_id)\n"
+            "    if profile is not None:\n"
+            "        return profile.name\n"
+            "    raise LookupError(user_id)\n"
+        )
+
+        findings = [
+            issue for issue in run_ast_analysis(source)
+            if issue.title == "Possible None dereference"
+        ]
+
+        self.assertEqual(findings, [])
+
     def test_python_undefined_names_are_reported_by_pylint(self):
         issues = run_pylint_analysis(
             "def calculate(value):\n"
@@ -723,20 +1058,51 @@ class GenericAnalysisTests(unittest.TestCase):
                 "has_syntax_error": False,
                 "issues": [selected],
             },
+            {
+                "supported": True,
+                "has_syntax_error": False,
+                "issues": [selected],
+            },
             "python",
+            code_changed=True,
         )
 
-        self.assertEqual(validation["status"], "unresolved")
+        self.assertEqual(validation["status"], "failed")
         self.assertIn("still has selected", validation["message"])
+
+    def test_auto_fix_validation_distinguishes_new_unused_variables_with_same_pylint_title(self):
+        selected = {
+            "title": "[W0612] unused-variable",
+            "description": "Unused variable 'var'",
+            "category": "unused",
+            "source": "pylint",
+        }
+        introduced = {
+            **selected,
+            "description": "Unused variable 'password'",
+        }
+
+        validation = _fix_validation(
+            [selected],
+            {"supported": True, "has_syntax_error": False, "issues": [selected]},
+            {"supported": True, "has_syntax_error": False, "issues": [introduced]},
+            "python",
+            code_changed=True,
+        )
+
+        self.assertEqual(validation["status"], "failed")
+        self.assertEqual(validation["introduced_unused_findings"], 1)
 
     def test_ai_finding_is_only_partially_verified_by_static_reanalysis(self):
         validation = _fix_validation(
             [{"title": "Possible logic issue", "source": "ai"}],
             {"supported": True, "has_syntax_error": False, "issues": []},
+            {"supported": True, "has_syntax_error": False, "issues": []},
             "python",
+            code_changed=True,
         )
 
-        self.assertEqual(validation["status"], "partial")
+        self.assertEqual(validation["status"], "unverified")
         self.assertIn("could not be independently checked", validation["message"])
 
     def test_non_python_auto_fix_targets_a_complete_statement(self):

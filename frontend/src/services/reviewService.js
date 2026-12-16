@@ -237,6 +237,10 @@ export function hydrateReviewSession(saved) {
     [saved, aiResult, metadata],
     'ai_failure_category', 'failure_category',
   );
+  const aiRetryAfterAt = firstIn(
+    [saved, aiResult, metadata],
+    'ai_retry_after_at', 'retry_after_at',
+  );
   const staticAnalysisError = firstIn([saved, staticResult, metadata], 'static_analysis_error');
   const analysisStatus = firstIn([saved, metadata], 'analysis_status', 'status');
   const autoFix = firstIn([saved], 'auto_fix', 'auto_fix_result', 'autofix', 'autofix_result');
@@ -291,6 +295,7 @@ export function hydrateReviewSession(saved) {
     static_metadata: staticMetadata,
     ai_failure_reason: aiFailureReason,
     ai_failure_category: aiFailureCategory,
+    ai_retry_after_at: aiRetryAfterAt,
     static_analysis_error: staticAnalysisError,
     analysis_status: analysisStatus,
     auto_fix: autoFix,

@@ -14,9 +14,19 @@ import {
   createEmptyReviewSession,
   createReviewRequest,
   findingIdentity,
+  getProposedChangePresentation,
   getReviewPageMode,
+  isFixReanalysisClean,
+  prepareAutoFixForSource,
 } from '../utils/reviewPageState';
 import { apiUrl } from '../services/api';
+import { getBeginnerExplanationRows } from '../utils/reviewIssuePresentation';
+import { getComplexityLabel, getScoreBreakdownExplanation } from '../utils/qualityScorePresentation';
+import {
+  getAIReviewRetryState,
+  getReviewCompleteness,
+  getReviewScorePresentation,
+} from '../utils/reviewCompleteness';
 import '../styles/CodeReview.css';
 
 // ── Constants ────────────────────────────────────────────────────────────────
@@ -454,14 +464,7 @@ function IssueCard({
               <p className="small fw-medium text-dark mb-2">
                 <i className="bi bi-mortarboard me-1 text-primary"></i>Beginner-friendly explanation
               </p>
-              {[
-                ['What is the problem?', issue.beginner_explanation?.problem || issue.title],
-                ['Why does it happen?', issue.beginner_explanation?.cause || issue.explanation || issue.description],
-                ['Why should you care?', issue.beginner_explanation?.impact || issue.explanation || issue.description],
-                ['How can it be fixed?', issue.beginner_explanation?.fix || issue.recommendation],
-                ['Example', issue.beginner_explanation?.example],
-                ['Programming concept', issue.beginner_explanation?.concept],
-              ].filter(([, value]) => value).map(([label, value]) => (
+              {getBeginnerExplanationRows(issue).map(([label, value]) => (
                 <p className="small text-secondary mb-2" key={label}>
                   <strong className="text-dark">{label} </strong>{value}
                 </p>
@@ -550,9 +553,10 @@ IssueCard.propTypes = {
  *
  * "No issues found" is only shown when BOTH lists are empty.
  */
-function QualityScore({ qualityScore }) {
+function QualityScore({ qualityScore, result }) {
   if (!qualityScore) return null;
   const color = qualityScore.score >= 80 ? 'success' : qualityScore.score >= 60 ? 'warning' : 'danger';
+  const scorePresentation = getReviewScorePresentation({ ...result, quality_score: qualityScore });
 
   return (
     <section className="card quality-score-card border-0 shadow-sm mb-4" aria-label="Code quality score">
@@ -562,9 +566,14 @@ function QualityScore({ qualityScore }) {
           <div>
             <h6 className="fw-bold mb-1">Code quality score</h6>
             <p className="small text-secondary mb-0">
-              Deterministic score from unique static findings and measured Python complexity; AI findings are excluded.
+              {scorePresentation?.label}. Contributing sources: {
+                scorePresentation?.sources.join(', ') || 'analysis source details are unavailable'
+              }. Matching static findings take precedence to prevent double penalties. High confidence does not prove an AI finding is correct.
               This score is not a guarantee that code is bug-free.
             </p>
+            {scorePresentation?.note && (
+              <p className="small text-warning-emphasis mb-0 mt-1">{scorePresentation.note}</p>
+            )}
           </div>
         </div>
         <div className="d-flex flex-wrap gap-3 mt-4">
@@ -584,16 +593,17 @@ function QualityScore({ qualityScore }) {
           <ul className="small text-secondary mt-2 mb-2">
             {(qualityScore.factors || []).map((factor) => <li key={factor}>{factor}</li>)}
           </ul>
+          <p className="small text-secondary mb-2">{getScoreBreakdownExplanation()}</p>
           {qualityScore.method?.notes && (
             <p className="small text-secondary mb-2">{qualityScore.method.notes}</p>
           )}
           <p className="small text-secondary mb-0">
             Measured nonblank lines: {qualityScore.metrics?.nonblank_lines ?? '—'}.
-            {' '}Maximum Python function complexity: {
+            {' '}Maximum measured function complexity: {
               qualityScore.metrics?.complexity_measurable
                 ? qualityScore.metrics.max_cyclomatic_complexity
                 : 'not measured'
-            }.
+            }. {getComplexityLabel(qualityScore.metrics)}
           </p>
         </details>
       </div>
@@ -609,13 +619,28 @@ QualityScore.propTypes = {
     metrics: PropTypes.object,
     method: PropTypes.shape({ notes: PropTypes.string }),
   }),
+  result: PropTypes.object.isRequired,
 };
 
 function ReviewResults({
-  result, userId, projectId, language, code, onApplyFix, sourceChanged,
+  result, userId, projectId, language, code, onApplyFix, onRetryAI, retryLoading, sourceChanged,
 }) {
   const [beginnerMode, setBeginnerMode] = useState(false);
+  const [retryNow, setRetryNow] = useState(Date.now());
   const riskMeta = result.overall_risk ? RISK_META[result.overall_risk] : null;
+  const completeness = getReviewCompleteness(result);
+  const retryState = getAIReviewRetryState(result, retryNow);
+
+  useEffect(() => {
+    const deadline = Date.parse(result.ai_retry_after_at || '');
+    if (!Number.isFinite(deadline) || deadline <= Date.now()) return undefined;
+    const timer = setInterval(() => {
+      const currentTime = Date.now();
+      setRetryNow(currentTime);
+      if (currentTime >= deadline) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [result.review_id, result.ai_retry_after_at]);
 
   const aiIssues = Array.isArray(result.ai_issues) ? result.ai_issues : [];
   const staticIssues = Array.isArray(result.static_issues) ? result.static_issues : [];
@@ -639,10 +664,12 @@ function ReviewResults({
 
   // Extra static issues not already represented in allIssues
   const extraStatic = staticIssues.filter(
-    si => !allIssues.some(
-      ai => ai.title.replace(/^\[.*?\]\s*/, '') === si.title.replace(/^\[.*?\]\s*/, '')
-            && ai.line === si.line
-    )
+    (si) => {
+      const identity = findingIdentity(si);
+      return identity === null || !allIssues.some(
+        (ai) => findingIdentity(ai) === identity,
+      );
+    },
   );
 
   const allCombined = [...allIssues, ...extraStatic];
@@ -653,7 +680,9 @@ function ReviewResults({
   const infoIssues  = allCombined.filter(i => i.severity === 'info');
   const hasRealProblems = realIssues.length > 0;
   // "Code looks good" = no real problems (only optional style suggestions)
-  const codeIsClean = !hasRealProblems && result.overall_risk === 'info';
+  const codeIsClean = !hasRealProblems
+    && result.overall_risk === 'info'
+    && completeness.reviewStatus === 'full';
 
   const aiOnlyIssues     = aiIssues.filter(i => i.severity !== 'info');
   const aiInfoIssues     = allIssues.filter(i => i.severity === 'info');
@@ -683,21 +712,24 @@ function ReviewResults({
               {riskMeta?.label || result.overall_risk}
             </span>
           )}
-          {typeof result.ai_available === 'boolean' && !result.ai_available && (
-            <span className="badge bg-warning-subtle text-warning border border-warning-subtle">
-              <i className="bi bi-cpu me-1"></i>
-              {result.static_supported === true
-                ? 'Static analysis only'
-                : result.static_supported === false
-                  ? 'AI unavailable · no static checks'
-                  : 'AI unavailable · analyzer status not recorded'}
-            </span>
-          )}
-          {typeof result.ai_available !== 'boolean' && (
-            <span className="badge bg-secondary-subtle text-secondary border">
-              AI availability not recorded
-            </span>
-          )}
+          <span className={`badge ${completeness.reviewStatus === 'full'
+            ? 'bg-success-subtle text-success border border-success-subtle'
+            : completeness.reviewStatus === 'failed'
+              ? 'bg-danger-subtle text-danger border border-danger-subtle'
+              : completeness.reviewStatus === 'partial'
+                ? 'bg-warning-subtle text-warning border border-warning-subtle'
+                : 'bg-secondary-subtle text-secondary border'}`}>
+            {completeness.reviewLabel}
+          </span>
+          <span className={`badge ${result.ai_available === true
+            ? 'bg-success-subtle text-success border border-success-subtle'
+            : result.ai_failure_category === 'rate_limited'
+              ? 'bg-warning-subtle text-warning border border-warning-subtle'
+              : result.ai_available === false
+                ? 'bg-danger-subtle text-danger border border-danger-subtle'
+                : 'bg-secondary-subtle text-secondary border'}`}>
+            AI analysis: {completeness.aiStatus}
+          </span>
           {codeIsClean && (
             <span className="badge bg-success fs-6 px-3 py-2">
               <i className="bi bi-check-circle me-1"></i>Code looks good
@@ -717,7 +749,7 @@ function ReviewResults({
         </div>
       )}
 
-      <QualityScore qualityScore={result.quality_score} />
+      <QualityScore qualityScore={result.quality_score} result={result} />
 
       {result.restorationUnavailable?.length > 0 && (
         <div className="alert alert-warning small" role="status">
@@ -734,6 +766,29 @@ function ReviewResults({
           {result.ai_failure_category && (
             <span className="ms-1">({result.ai_failure_category})</span>
           )}
+        </div>
+      )}
+
+      {retryState.visible && !sourceChanged && (
+        <div className="alert alert-warning d-flex align-items-center justify-content-between gap-3 flex-wrap" role="status">
+          <span>
+            {retryState.secondsRemaining > 0
+              ? `The provider asked you to wait ${retryState.secondsRemaining} second${retryState.secondsRemaining === 1 ? '' : 's'} before retrying.`
+              : result.ai_failure_category === 'rate_limited' && !retryState.hasProviderDeadline
+                ? 'The provider did not specify a retry time. Retry is manual.'
+                : 'You can manually retry the review.'}
+            {' '}Existing findings and score remain available until a retry succeeds.
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-warning"
+            onClick={onRetryAI}
+            disabled={!retryState.ready || retryLoading}
+          >
+            {retryLoading
+              ? <><span className="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true" />Retrying…</>
+              : 'Retry AI review'}
+          </button>
         </div>
       )}
 
@@ -905,7 +960,11 @@ function ReviewResults({
         <div className="card border-0 shadow-sm">
           <div className="card-body text-center py-5">
             <i className="bi bi-check-circle-fill text-success fs-1 mb-3 d-block"></i>
-            <h6 className="fw-semibold text-dark mb-2">No issues found</h6>
+            <h6 className="fw-semibold text-dark mb-2">
+              {result.ai_available === false
+                ? 'No findings in the available static analysis'
+                : 'No issues found'}
+            </h6>
             <p className="text-secondary small mb-0">
               {result.static_supported
                 ? staticChecksDescription
@@ -937,6 +996,7 @@ ReviewResults.propTypes = {
     static_supported: PropTypes.bool,
     summary: PropTypes.string,
     ai_available: PropTypes.bool,
+    ai_retry_after_at: PropTypes.string,
     ai_failure_reason: PropTypes.string,
     fallback_reason: PropTypes.string,
     ai_failure_category: PropTypes.string,
@@ -962,6 +1022,8 @@ ReviewResults.propTypes = {
   language: PropTypes.string.isRequired,
   code: PropTypes.string.isRequired,
   onApplyFix: PropTypes.func.isRequired,
+  onRetryAI: PropTypes.func.isRequired,
+  retryLoading: PropTypes.bool.isRequired,
   sourceChanged: PropTypes.bool.isRequired,
 };
 
@@ -978,7 +1040,9 @@ function FixPanel({
 }) {
   const { currentUser } = useAuth();
   const [fixing, setFixing]         = useState(false);
-  const [fixResult, setFixResult]   = useState(savedAutoFix || null);
+  const [fixResult, setFixResult]   = useState(
+    () => prepareAutoFixForSource(savedAutoFix, originalCode),
+  );
   const [fixError, setFixError]     = useState('');
   const [showDiff, setShowDiff]     = useState('fixed');
   const fixRequestInProgress = useRef(false);
@@ -1008,6 +1072,7 @@ function FixPanel({
           source_language: sourceLanguage || language, // actual language of submitted code
           issues:          issues,
           filename:        filename || `code.${language.toLowerCase()}`,
+          review_id:       reviewId,
         }),
       });
       if (!res.ok) {
@@ -1015,11 +1080,21 @@ function FixPanel({
         throw new Error(txt);
       }
       const data = await res.json();
-      if (!data.ai_available) {
-        setFixError(data.error || data.summary || 'The fix could not be generated. The source code was not changed.');
+      if (!data.ai_available || typeof data.fixed_code !== 'string') {
+        setFixError(data.error || (
+          data.summary || 'The fix could not be generated. The source code was not changed.'
+        ));
         return;
       }
-      const autoFix = { ...data, original_code: originalCode, accepted: false };
+      const autoFix = prepareAutoFixForSource({
+        ...data,
+        original_code: originalCode,
+        accepted: false,
+      }, originalCode);
+      if (autoFix.no_changes) {
+        setFixResult(autoFix);
+        return;
+      }
       await saveReviewAutoFix(reviewId, autoFix, currentUser);
       setFixResult(autoFix);
     } catch (err) {
@@ -1042,7 +1117,7 @@ function FixPanel({
   };
 
   function handleDownload() {
-    if (!fixResult?.fixed_code) return;
+    if (!fixResult?.fixed_code || fixResult.no_changes || fixResult.fixed_code === originalCode) return;
     // Use TARGET language for file extension
     const tgt = (fixResult.target_language || language).toLowerCase();
     const ext = tgt === 'python' ? 'py'
@@ -1071,7 +1146,12 @@ function FixPanel({
   const remainingIssues = fixResult?.reanalysis?.issues ?? [];
   const remainingCount  = remainingIssues.length;
   const staticValidationAvailable = Boolean(fixResult?.reanalysis?.supported);
-  const isClean         = fixResult && staticValidationAvailable && remainingCount === 0;
+  const isClean         = isFixReanalysisClean(fixResult);
+  const noChanges = Boolean(
+    fixResult?.no_changes || fixResult?.fixed_code === originalCode,
+  );
+  const proposedChangePresentation = getProposedChangePresentation(fixResult);
+  const verificationInconclusive = proposedChangePresentation.verificationInconclusive;
 
   return (
     <div className="fix-panel mt-4">
@@ -1130,9 +1210,21 @@ function FixPanel({
             <>
               {/* Summary */}
               {fixResult.summary && (
-                <div className="alert alert-success py-2 small mb-3">
-                  <i className="bi bi-check-circle me-2"></i>
-                  <strong>{fixResult.is_conversion ? 'Converted & Fixed' : 'Fixed'}:</strong> {fixResult.summary}
+                <div className={`alert ${verificationInconclusive ? 'alert-warning' : fixResult.validation?.status === 'passed' ? 'alert-success' : noChanges ? 'alert-warning' : fixResult.validation?.status === 'failed' ? 'alert-danger' : 'alert-info'} py-2 small mb-3`}>
+                  <i className={`bi ${verificationInconclusive ? 'bi-exclamation-triangle' : fixResult.validation?.status === 'passed' ? 'bi-check-circle' : noChanges ? 'bi-info-circle' : fixResult.validation?.status === 'failed' ? 'bi-exclamation-circle' : 'bi-stars'} me-2`}></i>
+                  <strong>
+                    {verificationInconclusive
+                      ? 'Verification inconclusive:'
+                      : fixResult.validation?.status === 'passed'
+                      ? 'Verified by re-analysis:'
+                      : noChanges
+                        ? 'No changes needed:'
+                        : fixResult.validation?.status === 'failed'
+                          ? 'Validation failed:'
+                          : 'Proposal:'}
+                  </strong> {verificationInconclusive
+                    ? fixResult.summary || 'The proposal could not be independently verified.'
+                    : fixResult.validation?.message || fixResult.summary}
                 </div>
               )}
               {fixResult.error && fixResult.summary !== `Auto-fix unavailable: ${fixResult.error}` && (
@@ -1157,8 +1249,8 @@ function FixPanel({
               {/* Tabs */}
               <ul className="nav nav-tabs mb-3">
                 {[
-                  { key: 'fixed',    label: `Fixed Code (${fixResult.target_language || language})`, icon: 'bi-file-earmark-check' },
-                  { key: 'changes',  label: `Changes (${fixResult.changes?.length ?? 0})`, icon: 'bi-list-ul' },
+                  { key: 'fixed',    label: `Proposed Code (${fixResult.target_language || language})`, icon: 'bi-file-earmark-check' },
+                  { key: 'changes',  label: `Changes (${proposedChangePresentation.count})`, icon: 'bi-list-ul' },
                   { key: 'original', label: `Original (${fixResult.source_language || language})`, icon: 'bi-file-earmark' },
                 ].map(({ key, label, icon }) => (
                   <li key={key} className="nav-item">
@@ -1189,42 +1281,63 @@ function FixPanel({
               {/* Changes list */}
               {showDiff === 'changes' && (
                 <div className="mb-3">
-                  {fixResult.changes?.length > 0 ? (
-                    <ul className="list-unstyled mb-0">
-                      {fixResult.changes.map((c, i) => (
-                        <li key={i} className="border-bottom py-2">
-                          <p className="small fw-medium text-dark mb-1">
-                            <i className="bi bi-bug text-danger me-1"></i>
-                            Issue: {c.issue}
-                          </p>
-                          <p className="small text-secondary mb-0">
-                            <i className="bi bi-check2 text-success me-1"></i>
-                            Fix: {c.change}
-                          </p>
-                        </li>
-                      ))}
-                    </ul>
+                  {proposedChangePresentation.hunks.length > 0 ? (
+                    <>
+                      {proposedChangePresentation.verificationInconclusive && (
+                        <div className="alert alert-warning py-2 small" role="status">
+                          These are proposed source changes; no fixes were independently verified.
+                        </div>
+                      )}
+                      <ul className="list-unstyled mb-0">
+                        {proposedChangePresentation.hunks.map((hunk, i) => (
+                          <li key={i} className="border-bottom py-2">
+                            <p className="small fw-medium text-dark mb-2">
+                              Proposed source change — line {hunk.line}
+                            </p>
+                            <div className="row g-2">
+                              <div className="col-md-6">
+                                <span className="small fw-medium text-secondary">Original</span>
+                                <pre className="fix-code-block font-monospace small mb-0">
+                                  {hunk.original || '(empty)'}
+                                </pre>
+                              </div>
+                              <div className="col-md-6">
+                                <span className="small fw-medium text-secondary">Proposed</span>
+                                <pre className="fix-code-block font-monospace small mb-0">
+                                  {hunk.fixed || '(empty)'}
+                                </pre>
+                              </div>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
                   ) : (
-                    <p className="text-secondary small mb-0">No detailed change log available.</p>
+                    <p className="text-secondary small mb-0">No source changes were proposed.</p>
                   )}
                 </div>
               )}
 
               {/* Action buttons */}
               <div className="d-flex gap-3 flex-wrap mb-4">
-                <button
-                  className="btn btn-success btn-sm px-4"
-                  onClick={() => onApplyFix(fixResult.fixed_code, {
-                    ...fixResult,
-                    original_code: fixResult.original_code || originalCode,
-                    accepted: true,
-                  }, issues)}
-                >
-                  <i className="bi bi-check2-circle me-2"></i>Apply fixed code to editor
-                </button>
-                <button className="btn btn-primary btn-sm px-4" onClick={handleDownload}>
-                  <i className="bi bi-download me-2"></i>Download Fixed Code
-                </button>
+                {!noChanges && (
+                  <>
+                    <button
+                      className="btn btn-success btn-sm px-4"
+                      onClick={() => onApplyFix(fixResult.fixed_code, {
+                        ...fixResult,
+                        original_code: fixResult.original_code || originalCode,
+                        accepted: true,
+                      }, issues)}
+                      disabled={fixResult.fixed_code === originalCode}
+                    >
+                      <i className="bi bi-check2-circle me-2"></i>Apply proposed code to editor
+                    </button>
+                    <button className="btn btn-primary btn-sm px-4" onClick={handleDownload}>
+                      <i className="bi bi-download me-2"></i>Download Proposed Code
+                    </button>
+                  </>
+                )}
                 <button
                   className="btn btn-outline-secondary btn-sm px-4"
                   onClick={() => { setFixResult(null); setFixError(''); }}
@@ -1237,6 +1350,11 @@ function FixPanel({
                   This Auto-Fix was accepted and is saved with the review.
                 </div>
               )}
+              {fixResult.already_applied && (
+                <div className="alert alert-secondary py-2 small" role="status">
+                  This source already contains the previously accepted proposal; it is not available to apply again.
+                </div>
+              )}
 
               {/* Re-analysis results */}
               <div className={`p-3 rounded border ${isClean ? 'border-success bg-success-subtle' : 'border-warning bg-warning-subtle'}`}>
@@ -1244,30 +1362,43 @@ function FixPanel({
                   <i className={`bi ${isClean ? 'bi-check-circle-fill' : 'bi-exclamation-triangle'} me-2`}></i>
                   {staticValidationAvailable ? 'Static Re-Analysis' : 'Validation unavailable'}
                 </h6>
-                {!staticValidationAvailable ? (
+                {noChanges ? (
+                  <p className="small mb-0 text-secondary">
+                    No new source changes were made. The selected finding is not reported as fixed by this proposal.
+                  </p>
+                ) : !staticValidationAvailable ? (
                   <p className="small mb-0 text-secondary">
                     No static validator is available for this language. The proposal has not been validated; review and test it before use.
                   </p>
                 ) : isClean ? (
                   <p className="small mb-0 text-success-emphasis">
-                    No findings were detected by the available Python checks. This does not guarantee that the code is free of bugs.
+                    No findings were detected by the available {fixResult.target_language || language} checks. This does not guarantee that the code is free of bugs.
                   </p>
                 ) : (
                   <>
-                    <p className="small mb-2 text-warning-emphasis">
-                      {remainingCount} issue{remainingCount !== 1 ? 's' : ''} still found in the corrected code:
-                    </p>
-                    <ul className="mb-0 ps-3">
-                      {remainingIssues.map((iss, i) => (
-                        <li key={i} className="small text-dark mb-1">
-                          <span className={`badge bg-${iss.severity === 'critical' || iss.severity === 'error' ? 'danger' : iss.severity === 'warning' ? 'warning' : 'secondary'}-subtle text-dark me-2`}>
-                            {iss.severity}
-                          </span>
-                          {iss.title}
-                          {iss.line > 0 && <span className="text-muted ms-1">— Line {iss.line}</span>}
-                        </li>
-                      ))}
-                    </ul>
+                    {remainingCount > 0 ? (
+                      <>
+                        <p className="small mb-2 text-warning-emphasis">
+                          {remainingCount} issue{remainingCount !== 1 ? 's' : ''} still found in the corrected code:
+                        </p>
+                        <ul className="mb-0 ps-3">
+                          {remainingIssues.map((iss, i) => (
+                            <li key={i} className="small text-dark mb-1">
+                              <span className={`badge bg-${iss.severity === 'critical' || iss.severity === 'error' ? 'danger' : iss.severity === 'warning' ? 'warning' : 'secondary'}-subtle text-dark me-2`}>
+                                {iss.severity}
+                              </span>
+                              {iss.title}
+                              {iss.line > 0 && <span className="text-muted ms-1">— Line {iss.line}</span>}
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    ) : (
+                      <p className="small mb-0 text-warning-emphasis">
+                        {fixResult.validation?.message
+                          || 'No findings were reported, but the selected fix was not independently verified.'}
+                      </p>
+                    )}
                   </>
                 )}
               </div>
@@ -1295,6 +1426,7 @@ export default function CodeReview() {
   const [result, setResult]   = useState(initialSession.result);
   const [reviewedCode, setReviewedCode] = useState(initialSession.reviewedCode);
   const [sourceChanged, setSourceChanged] = useState(initialSession.sourceChanged);
+  const reviewCompleteness = result ? getReviewCompleteness(result) : null;
   const skipRestoreRef = useRef(false);
   const reviewPageMode = getReviewPageMode(searchParams);
   const requestedReviewId = reviewPageMode.type === 'saved' ? reviewPageMode.reviewId : null;
@@ -1374,7 +1506,7 @@ export default function CodeReview() {
     setError('');
   }
 
-  const runReview = useCallback(async () => {
+  const runReview = useCallback(async ({ preserveCurrentResult = false } = {}) => {
     if (!currentUser) {
       setError('Sign in with Firebase before submitting code for review.');
       return;
@@ -1382,8 +1514,10 @@ export default function CodeReview() {
     setLoading(true);
     setError('');
     setLanguageValidation(null);
-    setResult(null);
-    setSourceChanged(false);
+    if (!preserveCurrentResult) {
+      setResult(null);
+      setSourceChanged(false);
+    }
 
     try {
       if (requestedReviewId) {
@@ -1413,6 +1547,11 @@ export default function CodeReview() {
       setLoading(false);
     }
   }, [form, currentUser, languageConfirmed, requestedReviewId, setSearchParams]);
+
+  const retryAIReview = useCallback(
+    () => runReview({ preserveCurrentResult: true }),
+    [runReview],
+  );
 
   const handleSubmit = useCallback((event) => {
     event.preventDefault();
@@ -1660,6 +1799,8 @@ export default function CodeReview() {
               language={form.language}
               code={form.code}
               onApplyFix={applyFixToEditor}
+              onRetryAI={retryAIReview}
+              retryLoading={loading}
               sourceChanged={sourceChanged}
             />
           )}
@@ -1737,8 +1878,12 @@ export default function CodeReview() {
                 <ul className="list-unstyled small mb-0">
                   <li className="d-flex justify-content-between mb-2">
                     <span className="text-secondary">AI analysis</span>
-                    <span className={`badge bg-${result.ai_available ? 'success' : 'warning'}-subtle text-${result.ai_available ? 'success' : 'warning'}`}>
-                      {result.ai_available ? 'Active' : result.static_supported ? 'Static only' : 'Unavailable'}
+                    <span className={`badge ${result.ai_available
+                      ? 'bg-success-subtle text-success'
+                      : result.ai_failure_category === 'rate_limited'
+                        ? 'bg-warning-subtle text-warning'
+                        : 'bg-danger-subtle text-danger'}`}>
+                      {reviewCompleteness?.aiStatus || 'Not recorded'}
                     </span>
                   </li>
                   <li className="d-flex justify-content-between mb-2">

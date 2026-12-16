@@ -21,6 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.auth import require_authenticated_user
 from app.analyzers.language_analyzer import canonical_language, detect_source_language
+from app.analyzers.finding_identity import finding_identity
 from app.schemas import ReviewRequest, ReviewResponse
 from app.services.code_analyzer import analyze_code
 from app.services.ai_reviewer import MAX_CODE_CHARS, run_ai_review
@@ -215,6 +216,7 @@ def full_review(
             language=body.language,
             ai_issues=ai_result.get("issues", []),
             static_issues=static_issues,
+            ai_review_validated=ai_result.get("ai_available", False),
         )
         if (
             analysis_succeeded
@@ -232,13 +234,14 @@ def full_review(
 
     # Counts are based on distinct persisted findings, not analyzer-reported maxima.
     combined_findings = {}
+    unidentifiable_findings = []
     for issue in [*static_issues, *ai_result.get("issues", [])]:
-        key = (
-            str(issue.get("title", "")).strip().lower(),
-            int(issue.get("line", issue.get("line_number", 0)) or 0),
-        )
-        combined_findings.setdefault(key, issue)
-    findings = list(combined_findings.values())
+        key = finding_identity(issue)
+        if key is None:
+            unidentifiable_findings.append(issue)
+        else:
+            combined_findings.setdefault(key, issue)
+    findings = [*combined_findings.values(), *unidentifiable_findings]
     counts_available = analysis_succeeded
     issues_count = len(findings) if counts_available else None
     critical_count = sum(
@@ -287,7 +290,7 @@ def full_review(
             language=body.language,
             code=body.code,
             review_data={
-                "status":            "completed",
+                "status":            analysis_status,
                 "analysis_status":   analysis_status,
                 "user_id":           body.user_id,
                 "source_code":       body.code,
@@ -296,6 +299,7 @@ def full_review(
                 "ai_summary":        ai_result["summary"] if ai_result.get("ai_available") else None,
                 "ai_failure_reason": ai_result.get("fallback_reason"),
                 "ai_failure_category": ai_result.get("failure_category"),
+                "ai_retry_after_at": ai_result.get("retry_after_at"),
                 "total_issue_count": issues_count,
                 "issues_count":      issues_count,
                 "critical_count":    critical_count,
@@ -377,6 +381,7 @@ def full_review(
         quality_score=quality_score,
         ai_code_truncated=ai_result.get("ai_available", False) and len(body.code) > MAX_CODE_CHARS,
         ai_available=ai_result.get("ai_available", False),
+        ai_retry_after_at=ai_result.get("retry_after_at"),
         fallback_reason=ai_result.get("fallback_reason"),
         ai_failure_category=ai_result.get("failure_category"),
         static_analysis_error=static_result.get("failure_category"),

@@ -7,8 +7,13 @@ from unittest.mock import Mock, patch
 from pydantic import ValidationError
 from groq import APITimeoutError
 import httpx
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
 from app.schemas import AnalyzeRequest, ReviewRequest
+from app.routers.analyze import analyze_route
+from app.auth import require_authenticated_user
+from app.main import app
 from app.services.auto_fix_service import _parse
 from app.services.ai_reviewer import run_ai_review
 from app.services.code_analyzer import analyze_code
@@ -86,12 +91,59 @@ class ReviewSafetyTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             AnalyzeRequest(language="python", code="")
         with self.assertRaises(ValidationError):
+            AnalyzeRequest(language="python", code="x" * 100_001)
+        with self.assertRaises(ValidationError):
             ReviewRequest(
                 user_id="test",
                 project_name="demo",
                 language="python",
                 code="x" * 100_001,
             )
+
+    def test_analyze_route_rejects_whitespace_without_running_analysis(self):
+        body = AnalyzeRequest(language="python", code=" \n\t ")
+        with patch("app.routers.analyze.analyze_code") as analyzer:
+            with self.assertRaises(HTTPException) as caught:
+                analyze_route(body)
+
+        self.assertEqual(caught.exception.status_code, 422)
+        analyzer.assert_not_called()
+
+    def test_analyze_endpoint_requires_authentication_and_accepts_authenticated_call(self):
+        body = {"language": "python", "code": "value = 1\n"}
+        client = TestClient(app)
+        unauthorized = client.post("/api/analyze", json=body)
+        self.assertEqual(unauthorized.status_code, 401)
+
+        app.dependency_overrides[require_authenticated_user] = lambda: "test-user"
+        try:
+            with patch("app.routers.analyze.analyze_code", return_value={"issues": []}) as analyzer:
+                authorized = client.post("/api/analyze", json=body)
+        finally:
+            app.dependency_overrides.pop(require_authenticated_user, None)
+
+        self.assertEqual(authorized.status_code, 200)
+        analyzer.assert_called_once_with(language="python", code="value = 1\n")
+
+    def test_analyze_route_hides_internal_errors_and_does_not_log_source_secrets(self):
+        secret = "submitted-source-secret"
+        body = AnalyzeRequest(
+            language="python",
+            code=f"api_key = '{secret}'\n",
+        )
+        with (
+            patch(
+                "app.routers.analyze.analyze_code",
+                side_effect=RuntimeError(f"failure containing {secret}"),
+            ),
+            self.assertLogs("app.routers.analyze", level="ERROR") as logs,
+        ):
+            with self.assertRaises(HTTPException) as caught:
+                analyze_route(body)
+
+        self.assertEqual(caught.exception.status_code, 500)
+        self.assertEqual(caught.exception.detail, "Static analysis failed.")
+        self.assertNotIn(secret, "\n".join(logs.output))
 
     def test_python_syntax_error_reports_its_line(self):
         issues = check_syntax("def broken(:\n    pass\n")
@@ -116,8 +168,46 @@ class ReviewSafetyTests(unittest.TestCase):
         result = _parse("not valid json", original)
 
         self.assertEqual(result["fixed_code"], original)
+        self.assertEqual(result["changes"], [])
+        self.assertEqual(result["change_count"], 0)
         self.assertFalse(result["ai_available"])
         self.assertTrue(result["error"])
+
+    def test_fix_diff_is_derived_from_exact_source_and_preserves_crlf_formatting(self):
+        original = "def add(a, b):\r\n  total = a + b\r\n  return total"
+        generated = "def add(a, b):\n  total = a - b\n  return total\n"
+        result = _parse(json.dumps({
+            "corrected_code": generated,
+            "changes": [
+                {"issue": "untrusted model detail", "change": "untrusted model change"},
+            ],
+            "summary": "Updated the operation.",
+        }), original)
+
+        self.assertEqual(
+            result["fixed_code"],
+            "def add(a, b):\r\n  total = a - b\r\n  return total",
+        )
+        self.assertEqual(result["change_count"], 1)
+        self.assertEqual(result["changes"], [{
+            "line": 2,
+            "original": "  total = a + b",
+            "fixed": "  total = a - b",
+            "reason": "Derived from the exact source diff.",
+        }])
+        self.assertNotIn("untrusted model", str(result["changes"]))
+
+    def test_unchanged_fix_has_no_diff_and_preserves_original_bytes_as_text(self):
+        original = "first = 1\r\nsecond = 2"
+        result = _parse(json.dumps({
+            "corrected_code": "first = 1\nsecond = 2\n",
+            "changes": [{"change": "The model claimed a change."}],
+        }), original)
+
+        self.assertEqual(result["fixed_code"], original)
+        self.assertEqual(result["changes"], [])
+        self.assertEqual(result["change_count"], 0)
+        self.assertTrue(result["ai_available"])
 
     def test_valid_fix_response_returns_proposed_code(self):
         original = "def add(a, b):\n    return a + b\n"
@@ -130,6 +220,7 @@ class ReviewSafetyTests(unittest.TestCase):
         result = _parse(raw, original)
 
         self.assertEqual(result["fixed_code"], proposed)
+        self.assertEqual(result["change_count"], 0)
         self.assertTrue(result["ai_available"])
 
     def test_ai_timeout_falls_back_to_static_findings(self):
@@ -146,7 +237,10 @@ class ReviewSafetyTests(unittest.TestCase):
             "source": "syntax",
         }
 
-        with patch("app.services.ai_reviewer._get_client", return_value=fake_client):
+        with (
+            patch("app.services.ai_reviewer._get_client", return_value=fake_client),
+            patch("app.services.ai_reviewer._get_gemini_client", return_value=None),
+        ):
             result = run_ai_review("bad(", "python", "demo", [static_issue])
 
         self.assertFalse(result["ai_available"])

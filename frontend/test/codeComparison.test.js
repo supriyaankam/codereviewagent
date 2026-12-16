@@ -19,6 +19,25 @@ test('shows inserted and removed lines in their respective panes', () => {
   assert.ok(rows.some((row) => row.kind === 'added' && row.proposed === 'add'));
 });
 
+test('keeps later lines aligned when a proposal inserts lines near the top', () => {
+  const rows = buildComparisonRows('first\nkeep\nlast\n', 'added\nfirst\nkeep\nlast\n');
+
+  assert.deepEqual(rows.map(({ kind }) => kind), ['added', 'unchanged', 'unchanged', 'unchanged']);
+  assert.equal(rows.at(-1).originalNumber, 3);
+  assert.equal(rows.at(-1).proposedNumber, 4);
+});
+
+test('compares CRLF source and proposed text by content rather than newline style', () => {
+  const rows = buildComparisonRows(
+    'first\r\nold\r\nlast',
+    'first\nnew\nlast\n',
+  );
+
+  assert.deepEqual(rows.map(({ kind }) => kind), ['unchanged', 'modified', 'unchanged']);
+  assert.equal(rows[1].original, 'old');
+  assert.equal(rows[1].proposed, 'new');
+});
+
 test('unchanged source has no added or removed rows', () => {
   const rows = buildComparisonRows('one\ntwo\n', 'one\ntwo\n');
 

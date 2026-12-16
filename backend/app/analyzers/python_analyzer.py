@@ -18,6 +18,7 @@ import textwrap
 from contextlib import redirect_stdout
 from typing import Any
 
+
 from pylint.lint import Run as PylintRun
 from pylint.reporters.json_reporter import JSONReporter
 
@@ -356,6 +357,266 @@ class _ASTVisitor(ast.NodeVisitor):
         ))
         self.generic_visit(node)
 
+
+def _function_body_may_fall_through(statements: list[ast.stmt]) -> bool:
+    for statement in statements:
+        if isinstance(statement, (ast.Return, ast.Raise)):
+            return False
+        if (
+            isinstance(statement, ast.If)
+            and statement.orelse
+            and not _function_body_may_fall_through(statement.body)
+            and not _function_body_may_fall_through(statement.orelse)
+        ):
+            return False
+    return True
+
+
+def _function_may_return_none(function: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    if function.returns is not None:
+        annotation_nodes = ast.walk(function.returns)
+        if any(
+            (isinstance(node, ast.Name) and node.id == "Optional")
+            or (isinstance(node, ast.Attribute) and node.attr == "Optional")
+            or (isinstance(node, ast.Constant) and node.value is None)
+            for node in annotation_nodes
+        ):
+            return True
+
+    mapping_types = {"dict", "Dict", "Mapping", "MutableMapping", "defaultdict"}
+    mapping_parameters = {
+        arg.arg for arg in (
+            *function.args.posonlyargs, *function.args.args, *function.args.kwonlyargs
+        )
+        if arg.annotation and any(
+            (isinstance(node, ast.Name) and node.id in mapping_types)
+            or (isinstance(node, ast.Attribute) and node.attr in mapping_types)
+            for node in ast.walk(arg.annotation)
+        )
+    }
+    has_none_return = False
+    nodes = list(function.body)
+    while nodes:
+        node = nodes.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            continue
+        if isinstance(node, ast.Return):
+            if node.value is None or (
+                isinstance(node.value, ast.Constant) and node.value.value is None
+            ):
+                has_none_return = True
+            elif (
+                isinstance(node.value, ast.Call)
+                and isinstance(node.value.func, ast.Attribute)
+                and node.value.func.attr == "get"
+                and isinstance(node.value.func.value, ast.Name)
+                and node.value.func.value.id in mapping_parameters
+            ):
+                has_none_return = True
+        nodes.extend(ast.iter_child_nodes(node))
+
+    return has_none_return or _function_body_may_fall_through(function.body)
+
+
+def _target_names(target: ast.expr) -> set[str]:
+    if isinstance(target, ast.Name):
+        return {target.id}
+    if isinstance(target, (ast.Tuple, ast.List)):
+        return set().union(*(_target_names(element) for element in target.elts))
+    return set()
+
+
+def _guarded_name(test: ast.expr) -> tuple[str, bool] | None:
+    if isinstance(test, ast.Name):
+        return test.id, True
+    if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not) and isinstance(test.operand, ast.Name):
+        return test.operand.id, False
+    if isinstance(test, ast.Compare) and len(test.ops) == 1 and len(test.comparators) == 1:
+        left, right = test.left, test.comparators[0]
+        if isinstance(left, ast.Name) and isinstance(right, ast.Constant) and right.value is None:
+            if isinstance(test.ops[0], (ast.IsNot, ast.NotEq)):
+                return left.id, True
+            if isinstance(test.ops[0], (ast.Is, ast.Eq)):
+                return left.id, False
+    return None
+
+
+class _OptionalDereferenceAnalyzer:
+    _MAPPING_TYPES = {"dict", "Dict", "Mapping", "MutableMapping", "defaultdict"}
+
+    def __init__(self, tree: ast.Module) -> None:
+        self.issues: list[Issue] = []
+        self.functions: dict[str, ast.FunctionDef | ast.AsyncFunctionDef | None] = {}
+        self.methods: list[dict[str, ast.FunctionDef | ast.AsyncFunctionDef | None]] = []
+        for statement in tree.body:
+            if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                self._add_unique(self.functions, statement.name, statement)
+            elif isinstance(statement, ast.ClassDef):
+                methods: dict[str, ast.FunctionDef | ast.AsyncFunctionDef | None] = {}
+                for member in statement.body:
+                    if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        self._add_unique(methods, member.name, member)
+                self.methods.append(methods)
+
+        for methods in self.methods:
+            for function in methods.values():
+                if function:
+                    self._analyze_function(function, methods)
+        for function in self.functions.values():
+            if function:
+                self._analyze_function(function, None)
+
+    @staticmethod
+    def _add_unique(mapping: dict, name: str, function: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        mapping[name] = function if name not in mapping else None
+
+    def _mapping_names(self, function: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]:
+        names = set()
+        for argument in (
+            *function.args.posonlyargs, *function.args.args, *function.args.kwonlyargs
+        ):
+            if argument.annotation and any(
+                (isinstance(node, ast.Name) and node.id in self._MAPPING_TYPES)
+                or (isinstance(node, ast.Attribute) and node.attr in self._MAPPING_TYPES)
+                for node in ast.walk(argument.annotation)
+            ):
+                names.add(argument.arg)
+        return names
+
+    def _call_may_return_none(
+        self,
+        call: ast.Call,
+        function: ast.FunctionDef | ast.AsyncFunctionDef,
+        local_names: set[str],
+        methods: dict[str, ast.FunctionDef | ast.AsyncFunctionDef | None] | None,
+        mapping_names: set[str],
+    ) -> str | None:
+        if isinstance(call.func, ast.Name):
+            name = call.func.id
+            called = self.functions.get(name) if name != function.name and name not in local_names else None
+        elif isinstance(call.func, ast.Attribute):
+            receiver = call.func.value
+            if (
+                call.func.attr == "get"
+                and isinstance(receiver, ast.Name)
+                and receiver.id in mapping_names
+            ):
+                return f"`{receiver.id}.get()`"
+            called = (
+                methods.get(call.func.attr)
+                if methods is not None and isinstance(receiver, ast.Name) and receiver.id in {"self", "cls"}
+                else None
+            )
+        else:
+            called = None
+        if called is not None and _function_may_return_none(called):
+            return f"`{called.name}()`"
+        return None
+
+    def _analyze_function(
+        self,
+        function: ast.FunctionDef | ast.AsyncFunctionDef,
+        methods: dict[str, ast.FunctionDef | ast.AsyncFunctionDef | None] | None,
+    ) -> None:
+        local_names = _bound_names(function.body)
+        local_names.update(arg.arg for arg in (
+            *function.args.posonlyargs, *function.args.args, *function.args.kwonlyargs
+        ))
+        if function.args.vararg:
+            local_names.add(function.args.vararg.arg)
+        if function.args.kwarg:
+            local_names.add(function.args.kwarg.arg)
+        context = (function, local_names, methods, self._mapping_names(function))
+        self._analyze_suite(function.body, set(), context)
+
+    def _check_expression(self, statement: ast.AST, nullable: set[str], context: tuple) -> None:
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            return
+        function, local_names, methods, mapping_names = context
+        nodes = [statement]
+        while nodes:
+            node = nodes.pop()
+            if node is not statement and isinstance(
+                node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
+            ):
+                continue
+            if isinstance(node, (ast.Attribute, ast.Subscript)):
+                base = node.value
+                expression = (
+                    f"`{base.id}`"
+                    if isinstance(base, ast.Name) and base.id in nullable
+                    else self._call_may_return_none(base, function, local_names, methods, mapping_names)
+                    if isinstance(base, ast.Call)
+                    else None
+                )
+                if expression is not None:
+                    if isinstance(node, ast.Attribute):
+                        column = max(1, node.end_col_offset - len(node.attr))
+                        access = f"attribute `{node.attr}`"
+                    else:
+                        column = (getattr(base, "end_col_offset", node.col_offset) or node.col_offset) + 1
+                        access = "dictionary key or item"
+                    self.issues.append(Issue(
+                        category=Category.correctness,
+                        severity=Severity.error,
+                        title="Possible None dereference",
+                        description=(
+                            f"{expression} may evaluate to None before this {access} access "
+                            f"in `{function.name}`."
+                        ),
+                        recommendation=(
+                            "Check for None before accessing the result, or handle the missing-result case."
+                        ),
+                        line=node.lineno,
+                        source="ast",
+                        column=column,
+                    ))
+            nodes.extend(ast.iter_child_nodes(node))
+
+    def _analyze_suite(self, statements: list[ast.stmt], state: set[str], context: tuple) -> tuple[set[str], bool]:
+        for statement in statements:
+            if isinstance(statement, ast.If):
+                self._check_expression(statement.test, state, context)
+                guard = _guarded_name(statement.test)
+                body_state, else_state = set(state), set(state)
+                if guard is not None:
+                    name, body_safe = guard
+                    (body_state if body_safe else else_state).discard(name)
+                body_after, body_continues = self._analyze_suite(statement.body, body_state, context)
+                else_after, else_continues = self._analyze_suite(statement.orelse, else_state, context)
+                states = [s for s, continues in ((body_after, body_continues), (else_after, else_continues)) if continues]
+                if not states:
+                    return state, False
+                state = set.union(*states)
+                continue
+
+            if isinstance(statement, ast.Assert):
+                self._check_expression(statement.test, state, context)
+                guard = _guarded_name(statement.test)
+                if guard is not None and guard[1]:
+                    state.discard(guard[0])
+                continue
+
+            self._check_expression(statement, state, context)
+            if isinstance(statement, (ast.Assign, ast.AnnAssign)):
+                targets = statement.targets if isinstance(statement, ast.Assign) else [statement.target]
+                assigned = set().union(*(_target_names(target) for target in targets))
+                value = statement.value
+                optional = False
+                if isinstance(value, ast.Call):
+                    optional = self._call_may_return_none(
+                        value, context[0], context[1], context[2], context[3]
+                    ) is not None
+                elif isinstance(value, ast.Name):
+                    optional = value.id in state
+                state.difference_update(assigned)
+                if optional:
+                    state.update(assigned)
+            elif isinstance(statement, (ast.Return, ast.Raise)):
+                return state, False
+        return state, True
+
+
 # ── Syntax check ─────────────────────────────────────────────────────────────
 
 def check_syntax(code: str) -> list[Issue]:
@@ -387,6 +648,7 @@ def run_ast_analysis(code: str) -> list[Issue]:
 
     visitor = _ASTVisitor(tree)
     visitor.visit(tree)
+    visitor.issues.extend(_OptionalDereferenceAnalyzer(tree).issues)
     return visitor.issues
 
 

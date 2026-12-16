@@ -32,7 +32,13 @@ export function buildComparisonRows(original, proposed, startLine = 1) {
     added = [];
   }
 
-  for (const part of diffLines(original, proposed)) {
+  let normalizedOriginal = original.replace(/\r\n?/g, '\n');
+  let normalizedProposed = proposed.replace(/\r\n?/g, '\n');
+  if (normalizedOriginal.endsWith('\n') !== normalizedProposed.endsWith('\n')) {
+    if (normalizedOriginal.endsWith('\n')) normalizedOriginal = normalizedOriginal.slice(0, -1);
+    else normalizedProposed = normalizedProposed.slice(0, -1);
+  }
+  for (const part of diffLines(normalizedOriginal, normalizedProposed)) {
     if (part.removed || part.added) {
       const lines = splitChunkLines(part.value);
       if (part.removed) removed.push(...lines);

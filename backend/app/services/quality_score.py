@@ -8,6 +8,12 @@ import re
 from collections import defaultdict
 from typing import Any, Iterable
 
+from app.analyzers.finding_identity import (
+    FindingIdentity,
+    finding_identity,
+    findings_equivalent,
+)
+
 
 _SEVERITY_PENALTIES = {
     "critical": 20,
@@ -26,19 +32,85 @@ _CATEGORY_ALIASES = {
     "unused": "maintainability",
     "style": "style",
 }
-def _finding_key(issue: dict[str, Any]) -> tuple[str, int]:
-    title = re.sub(r"^\[[^\]]+\]\s*", "", str(issue.get("title", ""))).strip().lower()
-    return title, int(issue.get("line") or 0)
+_LANGUAGE_LABELS = {
+    "py": "Python",
+    "python": "Python",
+    "js": "JavaScript",
+    "javascript": "JavaScript",
+    "ts": "TypeScript",
+    "typescript": "TypeScript",
+    "java": "Java",
+    "c": "C",
+    "cpp": "C++",
+    "c++": "C++",
+    "csharp": "C#",
+    "c#": "C#",
+    "go": "Go",
+    "ruby": "Ruby",
+    "php": "PHP",
+    "rust": "Rust",
+    "kotlin": "Kotlin",
+    "swift": "Swift",
+}
+
+def _normalized_title(issue: dict[str, Any]) -> str:
+    title = re.sub(r"^\[[^\]]+\]\s*", "", str(issue.get("title", "")))
+    return " ".join(re.findall(r"[a-z0-9]+", title.lower()))
+
+
+def _line_number(issue: dict[str, Any]) -> int | None:
+    try:
+        return int(issue.get("line", issue.get("line_number", 0)) or 0)
+    except (TypeError, ValueError):
+        return None
+
+
+def _finding_key(issue: dict[str, Any]) -> FindingIdentity | None:
+    return finding_identity(issue)
+
+
+def _same_finding(left: dict[str, Any], right: dict[str, Any]) -> bool:
+    """Match cross-source duplicates using category, location, and title evidence."""
+    return findings_equivalent(left, right)
+
+
+def _eligible_ai_findings(
+    issues: list[dict[str, Any]],
+    ai_review_validated: bool,
+    code: str,
+) -> list[dict[str, Any]]:
+    if not ai_review_validated:
+        return []
+    source_lines = code.splitlines()
+    return [
+        issue for issue in issues
+        if isinstance(issue, dict)
+        and str(issue.get("source", "")).strip().lower() == "ai"
+        and str(issue.get("confidence", "")).strip().lower() == "high"
+        and str(issue.get("severity", "")).strip().lower() in _SEVERITY_PENALTIES
+        and str(issue.get("category", "")).strip().lower() in _CATEGORY_ALIASES
+        and bool(_normalized_title(issue))
+        and _line_number(issue) is not None
+        and 0 <= (_line_number(issue) or 0) <= len(source_lines)
+        and not (
+            (_line_number(issue) or 0) > 0
+            and not source_lines[(_line_number(issue) or 0) - 1].strip()
+        )
+    ]
 
 
 def _unique_findings(issues: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    unique: dict[tuple[str, int], dict[str, Any]] = {}
+    unique: dict[FindingIdentity, dict[str, Any]] = {}
+    unidentifiable: list[dict[str, Any]] = []
     severity_rank = {"critical": 0, "error": 1, "warning": 2, "info": 3}
 
     for issue in issues:
         if not isinstance(issue, dict):
             continue
         key = _finding_key(issue)
+        if key is None:
+            unidentifiable.append(issue)
+            continue
         current = unique.get(key)
         if current is None:
             unique[key] = issue
@@ -54,7 +126,7 @@ def _unique_findings(issues: list[dict[str, Any]]) -> list[dict[str, Any]]:
             str(current.get("title", "")).strip().lower(),
         ):
             unique[key] = issue
-    return [unique[key] for key in sorted(unique)]
+    return [unique[key] for key in sorted(unique)] + unidentifiable
 
 
 class _ComplexityVisitor(ast.NodeVisitor):
@@ -88,12 +160,28 @@ def _cyclomatic_complexity(node: ast.FunctionDef | ast.AsyncFunctionDef) -> int:
     return count
 
 
+def _complexity_description(language: str, measurable: bool) -> str:
+    normalized_language = language.strip().lower()
+    display_language = _LANGUAGE_LABELS.get(
+        normalized_language,
+        normalized_language.title() or "selected language",
+    )
+    if normalized_language in {"python", "py"}:
+        return (
+            "Cyclomatic complexity is measured from the Python AST."
+            if measurable
+            else "Cyclomatic complexity could not be measured because the Python source has invalid syntax."
+        )
+    return f"Cyclomatic complexity is not measured for {display_language} reviews."
+
+
 def _python_metrics(code: str, language: str) -> dict[str, Any]:
     metrics: dict[str, Any] = {
         "nonblank_lines": sum(bool(line.strip()) for line in code.splitlines()),
         "functions_measured": None,
         "max_cyclomatic_complexity": None,
         "complexity_measurable": False,
+        "complexity_description": _complexity_description(language, False),
     }
     if language.strip().lower() not in {"python", "py"}:
         return metrics
@@ -109,6 +197,7 @@ def _python_metrics(code: str, language: str) -> dict[str, Any]:
         functions_measured=len(visitor.complexities),
         max_cyclomatic_complexity=max(visitor.complexities, default=1),
         complexity_measurable=True,
+        complexity_description=_complexity_description(language, True),
     )
     return metrics
 
@@ -118,15 +207,32 @@ def calculate_quality_score(
     language: str,
     ai_issues: list[dict[str, Any]],
     static_issues: list[dict[str, Any]],
+    *,
+    ai_review_validated: bool = False,
 ) -> dict[str, Any]:
     """Return a reproducible 0-100 score, category scores, factors, and metrics.
 
-    Only unique static findings affect finding penalties. AI findings are excluded
-    because model output can vary for identical source. Python complexity is
-    computed directly from source and is independent of analyzer wording.
+    Unique static findings and accepted, grounded, high-confidence AI findings
+    affect finding penalties. Python complexity is computed directly from source.
     """
     metrics = _python_metrics(code, language)
-    findings = _unique_findings(static_issues)
+    unique_static = _unique_findings(static_issues)
+    accepted_ai = _eligible_ai_findings(ai_issues, ai_review_validated, code)
+    accepted_ai.sort(key=lambda issue: (
+        _line_number(issue) or 0,
+        str(issue.get("file_path", issue.get("path", ""))),
+        str(issue.get("category", "")).lower(),
+        _normalized_title(issue),
+        str(issue.get("explanation", "")).lower(),
+    ))
+    unique_ai: list[dict[str, Any]] = []
+    for issue in accepted_ai:
+        if any(_same_finding(issue, static) for static in unique_static):
+            continue
+        if any(_same_finding(issue, prior) for prior in unique_ai):
+            continue
+        unique_ai.append(issue)
+    findings = [*unique_static, *unique_ai]
     category_penalties: defaultdict[str, int] = defaultdict(int)
     factors: list[str] = []
     max_complexity = metrics["max_cyclomatic_complexity"]
@@ -144,8 +250,9 @@ def calculate_quality_score(
             continue
         category_penalties[category] += penalty
         if penalty:
+            source_label = "AI finding" if str(issue.get("source", "")).lower() == "ai" else "Static finding"
             factors.append(
-                f"{issue.get('title', 'Finding')}: -{penalty} points ({severity})."
+                f"{source_label}: {issue.get('title', 'Finding')}: -{penalty} points ({severity})."
             )
 
     complexity_penalty = 0
@@ -166,7 +273,7 @@ def calculate_quality_score(
     if not factors:
         factors.append("No confirmed findings reduced the score.")
     if not metrics["complexity_measurable"]:
-        factors.append("Cyclomatic complexity was not measured for this language or invalid Python syntax.")
+        factors.append(metrics["complexity_description"])
 
     return {
         "score": score,
@@ -179,13 +286,17 @@ def calculate_quality_score(
             "complexity_points_per_step": 2,
             "complexity_penalty_cap": 30,
             "notes": (
-                "Finding penalties use unique static findings only; AI findings are excluded so "
-                "model wording or confidence variations cannot change the score. Duplicate static "
-                "findings sharing a normalized title and line count once. Penalties are critical "
-                "20, error 12, warning 5, and info 1 points, plus a Python complexity penalty of "
-                "2 points per complexity level above 10, capped at 30. The score is 100 minus "
-                "penalties, floored at 0. Python function complexity is measured from the AST; "
-                "other languages report complexity as unavailable."
+                "Finding penalties use unique static findings and accepted, grounded AI findings "
+                "marked high confidence. Medium- and low-confidence AI findings and AI results "
+                "from failed or rejected reviews are excluded. Static findings take precedence "
+                "over matching AI findings. Duplicate detection uses source line and issue-title "
+                "identity; distinct titles on the same line remain separate. These safeguards do "
+                "not prove an AI finding is correct. The overall score subtracts all eligible "
+                "penalties and floors at zero; each category score independently subtracts only "
+                "penalties assigned to that category and is also floored at zero. Category scores "
+                "are not averaged to calculate the overall score. Penalties are critical "
+                "20, error 12, warning 5, and info 1 points, plus a complexity penalty of 2 points "
+                "per level above 10, capped at 30 when a complexity metric is available."
             ),
         },
     }
@@ -202,6 +313,7 @@ def calculate_project_quality_score(files: Iterable[dict[str, Any]]) -> dict[str
     functions_measured = 0
     complexity_measurable = False
     analyzed_files = 0
+    languages: set[str] = set()
     unique_sources: dict[tuple[str, str], str] = {}
 
     for file in files:
@@ -211,9 +323,11 @@ def calculate_project_quality_score(files: Iterable[dict[str, Any]]) -> dict[str
             language=file["language"],
             ai_issues=file.get("ai_issues", []),
             static_issues=file.get("static_issues", []),
+            ai_review_validated=file.get("ai_available", False),
         )
         path = str(file["path"])
         language = str(file["language"])
+        languages.add(language)
         source_digest = hashlib.sha256(file["code"].encode("utf-8")).hexdigest()
         source_key = (language.strip().lower(), source_digest)
         duplicate_of = unique_sources.get(source_key)
@@ -245,6 +359,13 @@ def calculate_project_quality_score(files: Iterable[dict[str, Any]]) -> dict[str
         name: max(0, 100 - min(100, category_penalties[name]))
         for name in ("correctness", "security", "maintainability", "style")
     }
+    complexity_description = " ".join(
+        _complexity_description(
+            language,
+            complexity_measurable and language.strip().lower() in {"python", "py"},
+        )
+        for language in sorted(languages, key=str.lower)
+    )
     if not factors:
         factors.append("No confirmed findings reduced the score.")
 
@@ -258,6 +379,7 @@ def calculate_project_quality_score(files: Iterable[dict[str, Any]]) -> dict[str
             "functions_measured": functions_measured if complexity_measurable else None,
             "max_cyclomatic_complexity": max_complexity,
             "complexity_measurable": complexity_measurable,
+            "complexity_description": complexity_description,
         },
         "files": file_scores,
         "method": {
@@ -266,11 +388,13 @@ def calculate_project_quality_score(files: Iterable[dict[str, Any]]) -> dict[str
             "complexity_points_per_step": 2,
             "complexity_penalty_cap_per_file": 30,
             "notes": (
-                "The project score starts at 100 and subtracts each file's unique, confirmed "
-                "finding penalties and measured Python complexity penalties. Findings are "
-                "deduplicated within each file; identical source files in the same language "
-                "contribute only once to the project total. AI findings below high confidence "
-                "are excluded."
+                "The project score starts at 100 and subtracts each file's unique static findings "
+                "and accepted, grounded, high-confidence AI findings, plus available complexity "
+                "penalties. Medium- and low-confidence AI findings and AI results "
+                "from failed or rejected reviews are excluded. Static findings take precedence "
+                "over matching AI findings. Identical source files in the same language contribute "
+                "only once to the project total. AI confidence and grounding do not prove a finding "
+                "is correct."
             ),
         },
     }

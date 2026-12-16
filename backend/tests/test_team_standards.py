@@ -188,6 +188,54 @@ class TeamStandardAnalyzerTests(unittest.TestCase):
         self.assertEqual(len(result["issues"]), 1)
         self.assertTrue(result["issues"][0]["team_standard"])
 
+    def test_duplicate_code_rule_ignores_a_single_repeated_statement(self):
+        standard = [{
+            "id": "duplicate-code-rule",
+            "title": "Avoid duplicate code",
+            "description": "Repeated code should be extracted.",
+            "enabled": True,
+        }]
+        repeated_statement = 'Console.WriteLine("a deliberately long repeated statement");'
+        code = (
+            "class First { void Run() {\n"
+            f"  {repeated_statement}\n"
+            "} }\n"
+            "class Second { void Run() {\n"
+            f"  {repeated_statement}\n"
+            "} }\n"
+        )
+
+        findings = analyze_team_standards("csharp", code, standard)
+
+        self.assertEqual(findings, [])
+
+    def test_duplicate_code_rule_reports_repeated_multiline_blocks(self):
+        standard = [{
+            "id": "duplicate-code-rule",
+            "title": "Avoid duplicate code",
+            "description": "Repeated code should be extracted.",
+            "enabled": True,
+        }]
+        code = (
+            "void First() {\n"
+            "  int total = 0;\n"
+            "  total += calculate(value);\n"
+            "  Console.WriteLine(total);\n"
+            "}\n"
+            "void Second() {\n"
+            "  int total = 0;\n"
+            "  total += calculate(value);\n"
+            "  Console.WriteLine(total);\n"
+            "}\n"
+        )
+
+        findings = analyze_team_standards("csharp", code, standard)
+
+        self.assertEqual(
+            [finding["line"] for finding in findings],
+            [2, 3, 4, 7, 8, 9],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

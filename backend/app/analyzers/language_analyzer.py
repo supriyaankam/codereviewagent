@@ -4,9 +4,15 @@ from __future__ import annotations
 
 import ast
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from tree_sitter import Node, Tree
 
-from tree_sitter_language_pack import get_parser
+try:
+    from tree_sitter_language_pack import get_parser
+except ImportError:
+    get_parser = None
 
 from app.analyzers.base import Category, Issue, Severity
 
@@ -63,6 +69,11 @@ _IDENTIFIER_NODE_TYPES = {
     "simple_identifier",
     "bound_identifier",
     "name",
+    "null",
+    "nullptr",
+    "true",
+    "false",
+    "this",
 }
 _STRING_NODE_TYPES = {
     "string",
@@ -89,14 +100,49 @@ _STATEMENT_NODE_TYPES = {
     "function_definition",
     "function_item",
     "lexical_declaration",
+    "let_declaration",
     "local_variable_declaration",
     "method_declaration",
     "method_definition",
+    "property_declaration",
     "short_var_declaration",
-    "variable_declaration",
     "declaration",
     "function_declaration",
 }
+_COMPOUND_BRANCH_FIELDS = {
+    "alternative",
+    "body",
+    "block",
+    "consequence",
+    "else",
+    "finally",
+    "handler",
+    "statements",
+    "then",
+}
+_COMPOUND_BRANCH_NODE_TYPES = {
+    "block",
+    "body_statement",
+    "compound_statement",
+    "control_structure_body",
+    "statements",
+    "statement_list",
+}
+_DEFINITION_NODE_TYPES = {"class", "function", "method", "module"}
+_PARSE_CACHE: ContextVar[dict[tuple[str, str], Tree] | None] = ContextVar(
+    "codeguard_parse_cache",
+    default=None,
+)
+
+
+@contextmanager
+def parser_cache_scope() -> Iterator[None]:
+    """Reuse parser trees within one analysis without retaining source across requests."""
+    token = _PARSE_CACHE.set({})
+    try:
+        yield
+    finally:
+        _PARSE_CACHE.reset(token)
 
 
 def _parser_name(language: str) -> str | None:
@@ -111,9 +157,17 @@ def canonical_language(language: str) -> str | None:
 
 
 def _parse_source(language: str, code: str) -> Tree | None:
+    if get_parser is None:
+        return None
+
     parser_name = _parser_name(language)
     if parser_name is None:
         return None
+
+    cache = _PARSE_CACHE.get()
+    cache_key = (parser_name, code)
+    if cache is not None and cache_key in cache:
+        return cache[cache_key]
 
     parser_names = [parser_name]
     if parser_name == "typescript":
@@ -123,9 +177,28 @@ def _parse_source(language: str, code: str) -> Tree | None:
     for candidate in parser_names:
         tree = get_parser(candidate).parse(encoded)
         if not tree.root_node.has_error:
+            if cache is not None:
+                cache[cache_key] = tree
             return tree
         last_tree = tree
+    if cache is not None and last_tree is not None:
+        cache[cache_key] = last_tree
     return last_tree
+
+
+def source_parser_status(language: str, code: str) -> bool | None:
+    """Return valid/invalid syntax status, or None when no parser is supported."""
+    parser_name = _parser_name(language)
+    if parser_name is None:
+        return None
+    if parser_name == "python":
+        try:
+            ast.parse(code)
+        except (SyntaxError, ValueError, TypeError):
+            return False
+        return True
+    tree = _parse_source(language, code)
+    return tree is not None and not tree.root_node.has_error
 
 
 def _detection_source(code: str) -> str:
@@ -295,40 +368,57 @@ def detect_source_language(code: str) -> dict:
     }
 
 
-def source_identifiers(language: str, code: str) -> set[str] | None:
-    """Extract identifier tokens from a parsed source tree, excluding comments and strings."""
+def source_identifiers_by_line(language: str, code: str) -> dict[int, set[str]] | None:
+    """Extract parsed identifier tokens by source line, excluding comments and strings."""
     if language.strip().lower() in {"python", "py"}:
         try:
             tree = ast.parse(code)
         except SyntaxError:
             pass
         else:
-            identifiers = set()
+            identifiers_by_line: dict[int, set[str]] = {}
             for node in ast.walk(tree):
+                name = None
                 if isinstance(node, ast.Name):
-                    identifiers.add(node.id)
+                    name = node.id
                 elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                    identifiers.add(node.name)
+                    name = node.name
                 elif isinstance(node, ast.arg):
-                    identifiers.add(node.arg)
+                    name = node.arg
                 elif isinstance(node, ast.alias):
-                    identifiers.add(node.asname or node.name.split(".")[0])
+                    name = node.asname or node.name.split(".")[0]
                 elif isinstance(node, ast.Attribute):
-                    identifiers.add(node.attr)
-            return identifiers
+                    name = node.attr
+                if name:
+                    identifiers_by_line.setdefault(node.lineno, set()).add(name)
+            return identifiers_by_line
 
     tree = _parse_source(language, code)
     if tree is None:
         return None
 
-    identifiers: set[str] = set()
+    identifiers_by_line: dict[int, set[str]] = {}
     nodes = [tree.root_node]
     while nodes:
         node = nodes.pop()
         if node.type in _IDENTIFIER_NODE_TYPES or node.type.endswith("_identifier"):
-            identifiers.add(node.text.decode("utf-8"))
+            identifiers_by_line.setdefault(node.start_point.row + 1, set()).add(
+                node.text.decode("utf-8")
+            )
         nodes.extend(node.children)
-    return identifiers
+    return identifiers_by_line
+
+
+def source_identifiers(language: str, code: str) -> set[str] | None:
+    """Extract identifier tokens from a parsed source tree, excluding comments and strings."""
+    identifiers_by_line = source_identifiers_by_line(language, code)
+    if identifiers_by_line is None:
+        return None
+    return {
+        identifier
+        for line_identifiers in identifiers_by_line.values()
+        for identifier in line_identifiers
+    }
 
 
 def literal_assignments(language: str, code: str) -> list[tuple[str, str, int]] | None:
@@ -459,20 +549,50 @@ def extract_statement_region(
     language: str,
     code: str,
     target_line: int,
+    target_column: int | None = None,
+    symbol: str | None = None,
+    *,
+    exclude_definitions: bool = False,
 ) -> tuple[int, int, int, int] | None:
-    """Return the smallest parser-recognized statement covering a source line."""
+    """Return the smallest parser-recognized statement covering a finding location.
+
+    Set ``exclude_definitions`` when a blank location must not inherit its enclosing
+    function or class as a candidate statement region.
+    """
     tree = _parse_source(language, code)
     if tree is None:
         return None
+    if tree.root_node.has_error:
+        return None
 
     target_row = target_line - 1
-    candidates: list[tuple[int, int, int, int, int]] = []
+    candidates: list[tuple[int, int, int, int, int, int, Node]] = []
     encoded = code.encode("utf-8")
+    symbol_bytes = symbol.encode("utf-8") if isinstance(symbol, str) and symbol else None
+    target_columns = (
+        {target_column, target_column - 1} - {-1}
+        if isinstance(target_column, int) and not isinstance(target_column, bool)
+        else None
+    )
+    if target_columns:
+        source_lines = code.splitlines()
+        if 0 <= target_row < len(source_lines):
+            char_columns = set(target_columns)
+            target_columns.update(
+                len(source_lines[target_row][:column].encode("utf-8"))
+                for column in char_columns
+                if column <= len(source_lines[target_row])
+            )
     nodes = [tree.root_node]
     while nodes:
         node = nodes.pop()
         start_row = node.start_point.row
         end_row = node.end_point.row
+        is_definition = (
+            node.type in _DEFINITION_NODE_TYPES
+            or any(kind in node.type for kind in ("class", "function", "method"))
+            or node.type.endswith("_definition")
+        )
         if (
             node.is_named
             and (
@@ -480,16 +600,82 @@ def extract_statement_region(
                 or node.type.endswith("_statement")
                 or node.type.endswith("_declaration")
             )
+            and not (exclude_definitions and is_definition)
             and start_row <= target_row <= end_row
         ):
+            node_text = node.text or b""
+            if symbol_bytes and symbol_bytes not in node_text:
+                nodes.extend(node.children)
+                continue
+            if target_columns and not symbol_bytes:
+                start_point = node.start_point
+                end_point = node.end_point
+                column_matches = any(
+                    (start_point.row < target_row or column >= start_point.column)
+                    and (end_point.row > target_row or column <= end_point.column)
+                    for column in target_columns
+                )
+                if not column_matches:
+                    nodes.extend(node.children)
+                    continue
             start = len(encoded[:node.start_byte].decode("utf-8"))
             end = len(encoded[:node.end_byte].decode("utf-8"))
-            candidates.append((end - start, start, end, start_row + 1, end_row + 1))
+            terminator = re.match(r"[ \t]*;", code[end:])
+            if terminator:
+                end += terminator.end()
+            is_statement = node.type in _STATEMENT_NODE_TYPES or node.type.endswith("_statement")
+            candidates.append((
+                0 if is_statement else 1,
+                end - start,
+                start,
+                end,
+                start_row + 1,
+                end_row + 1,
+                node,
+            ))
         nodes.extend(node.children)
 
     if not candidates:
         return None
-    _, start, end, start_line, end_line = min(candidates)
+    _, _, _, _, _, _, selected = min(candidates, key=lambda item: item[:6])
+
+    # Prefer the nearest enclosing control/compound construct when the selected
+    # statement is inside one of its body branches. Parser field relationships
+    # keep this local to the relevant branch and avoid climbing into functions.
+    def has_compound_branch(node: Node) -> bool:
+        return any(
+            node.field_name_for_child(index) in _COMPOUND_BRANCH_FIELDS
+            or child.type in _COMPOUND_BRANCH_NODE_TYPES
+            or child.type.endswith(("_block", "_body", "_statement_list"))
+            for index, child in enumerate(node.children)
+        )
+
+    current = selected
+    if not has_compound_branch(selected):
+        while current.parent is not None:
+            parent = current.parent
+            parent_is_container = (
+                parent.type in _COMPOUND_BRANCH_NODE_TYPES
+                or parent.type.endswith(("_block", "_body", "_statement_list"))
+            )
+            has_branch = has_compound_branch(parent)
+            is_definition = (
+                parent.type in _DEFINITION_NODE_TYPES
+                or parent.type.endswith(("_declaration", "_definition", "_item"))
+                or "function" in parent.type
+            )
+            if has_branch and not is_definition and not parent_is_container:
+                selected = parent
+                break
+            current = parent
+
+    start = len(encoded[:selected.start_byte].decode("utf-8"))
+    end = len(encoded[:selected.end_byte].decode("utf-8"))
+    terminator = re.match(r"[ \t]*;", code[end:])
+    if terminator:
+        end += terminator.end()
+    start_line = selected.start_point.row + 1
+    end_line = selected.end_point.row + 1
     return start, end, start_line, end_line
 
 
