@@ -60,6 +60,7 @@ MAX_TOKENS      = 4096
 TEMPERATURE     = 0.2
 MAX_CODE_CHARS  = 12_000
 MAX_RESPONSE_ATTEMPTS = 2
+DEFAULT_GEMINI_TIMEOUT_MS = 30_000
 _ALLOWED_CATEGORIES = (
     "security", "quality", "naming", "unused", "complexity", "syntax", "style",
 )
@@ -272,6 +273,15 @@ def _get_client() -> Groq | None:
     # Never log the actual key value
     logger.info("[groq] API key configured")
     return Groq(api_key=api_key)
+
+
+def _gemini_timeout_ms() -> int:
+    """Return a bounded Gemini HTTP timeout in milliseconds."""
+    try:
+        configured = int(os.getenv("GEMINI_TIMEOUT_MS", str(DEFAULT_GEMINI_TIMEOUT_MS)))
+    except (TypeError, ValueError):
+        configured = DEFAULT_GEMINI_TIMEOUT_MS
+    return min(120_000, max(1_000, configured))
 
 
 def _get_gemini_client() -> Any | None:
@@ -537,113 +547,139 @@ def _run_gemini_review(
     static_issues: list[dict],
     groq_fallback: dict[str, Any],
 ) -> dict[str, Any]:
-    """Try Gemini once, validating its response through the normal review pipeline."""
+    """Try Gemini with bounded response-repair attempts and strict grounding."""
     client = _get_gemini_client()
     if client is None:
         return groq_fallback
 
     model = os.getenv("GEMINI_REVIEW_MODEL", "").strip() or DEFAULT_GEMINI_MODEL
-    try:
-        response = client.models.generate_content(
-            model=model,
-            contents=prompt,
-            config={
-                "system_instruction": _SYSTEM_PROMPT,
-                "temperature": TEMPERATURE,
-                "max_output_tokens": MAX_TOKENS,
-                "response_mime_type": "application/json",
-                "response_schema": _gemini_response_schema(
-                    _AI_REVIEW_RESPONSE_FORMAT["json_schema"]["schema"]
-                ),
-            },
-        )
-        candidates = getattr(response, "candidates", None)
-        candidate = candidates[0] if candidates else None
-        finish_reason = normalize_finish_reason(
-            getattr(candidate, "finish_reason", None)
-        )
-        usage = getattr(response, "usage_metadata", None)
-        completion_tokens = getattr(usage, "candidates_token_count", None)
-        if (
-            not isinstance(completion_tokens, int)
-            or isinstance(completion_tokens, bool)
-            or completion_tokens < 0
-        ):
-            completion_tokens = "unavailable"
-        if finish_reason == "MAX_TOKENS":
-            logger.warning(
-                "[gemini] response truncated  model=%s  finish_reason=%s  "
-                "max_tokens=%d  completion_tokens=%s",
+    retry_prompt = prompt
+
+    for attempt in range(1, MAX_RESPONSE_ATTEMPTS + 1):
+        try:
+            response = client.models.generate_content(
+                model=model,
+                contents=retry_prompt,
+                config={
+                    "system_instruction": _SYSTEM_PROMPT,
+                    "max_output_tokens": MAX_TOKENS,
+                    "http_options": {"timeout": _gemini_timeout_ms()},
+                    "response_mime_type": "application/json",
+                    "response_schema": _gemini_response_schema(
+                        _AI_REVIEW_RESPONSE_FORMAT["json_schema"]["schema"]
+                    ),
+                },
+            )
+            candidates = getattr(response, "candidates", None)
+            candidate = candidates[0] if candidates else None
+            finish_reason = normalize_finish_reason(
+                getattr(candidate, "finish_reason", None)
+            )
+            usage = getattr(response, "usage_metadata", None)
+            completion_tokens = getattr(usage, "candidates_token_count", None)
+            if (
+                not isinstance(completion_tokens, int)
+                or isinstance(completion_tokens, bool)
+                or completion_tokens < 0
+            ):
+                completion_tokens = "unavailable"
+            raw = getattr(response, "text", None)
+            logger.info(
+                "[gemini] response received  model=%s  finish_reason=%s  "
+                "max_tokens=%d  completion_tokens=%s  response_chars=%d  attempt=%d",
                 model,
                 finish_reason,
                 MAX_TOKENS,
                 completion_tokens,
+                len(raw) if isinstance(raw, str) else 0,
+                attempt,
+            )
+
+            if finish_reason == "MAX_TOKENS":
+                raise _InvalidAIResponse("truncated")
+            if not isinstance(raw, str) or not raw.strip():
+                raise _InvalidAIResponse("empty")
+
+            result = _parse_response(
+                raw,
+                static_issues,
+                code[:MAX_CODE_CHARS],
+                language,
+                provider="gemini",
+            )
+            logger.info(
+                "[gemini] review complete  issues=%d  overall_risk=%s  attempts=%d",
+                len(result.get("issues", [])),
+                result.get("overall_risk"),
+                attempt,
+            )
+            return result
+
+        except _InvalidAIResponse as exc:
+            logger.warning(
+                "[gemini] invalid response  reason=%s  field=%s  detail=%s  attempt=%d",
+                exc.reason,
+                exc.field or "-",
+                exc.detail or "-",
+                attempt,
+            )
+            if attempt < MAX_RESPONSE_ATTEMPTS:
+                if exc.reason == "truncated":
+                    guidance = (
+                        "The previous response was truncated. Return a shorter, complete JSON "
+                        "object. Keep the summary under two sentences and each issue concise. "
+                        "Include every required property. If no finding can be grounded, return "
+                        "an empty issues array."
+                    )
+                elif exc.reason == "ungrounded":
+                    guidance = _grounding_retry_guidance(exc)
+                elif exc.reason == "schema":
+                    guidance = _schema_retry_guidance(exc)
+                else:
+                    guidance = (
+                        "The previous response was empty or invalid JSON. Return exactly one "
+                        "complete JSON object matching the required schema, with no Markdown "
+                        "fences or surrounding prose."
+                    )
+                retry_prompt = f"{prompt}\n\n{guidance}"
+                continue
+
+            return _fallback(
+                "Gemini returned an invalid response after bounded retry.",
+                static_issues,
+                f"gemini_response_{exc.reason}",
+            )
+
+        except Exception as exc:  # noqa: BLE001
+            diagnostics = gemini_error_diagnostics(
+                exc,
+                model=model,
+                source_code=code,
+                prompt=retry_prompt,
+            )
+            logger.error(
+                "[gemini] provider request failed  error_type=%s  model=%s  "
+                "http_status=%s  provider_code=%s  provider_error_code=%s  "
+                "provider_category=%s  message=%s",
+                type(exc).__name__,
+                diagnostics["model"],
+                diagnostics["http_status"],
+                diagnostics["provider_code"],
+                diagnostics["provider_error_code"],
+                diagnostics["provider_category"],
+                diagnostics["message"],
             )
             return _fallback(
-                "Gemini returned a truncated response.",
+                "Gemini provider request failed; static findings were preserved.",
                 static_issues,
-                "gemini_response_truncated",
+                f"gemini_{diagnostics['provider_category']}",
             )
-        raw = getattr(response, "text", None)
-        logger.info(
-            "[gemini] response received  model=%s  finish_reason=%s  "
-            "max_tokens=%d  completion_tokens=%s  response_chars=%d",
-            model,
-            finish_reason,
-            MAX_TOKENS,
-            completion_tokens,
-            len(raw) if isinstance(raw, str) else 0,
-        )
-    except Exception as exc:  # noqa: BLE001
-        diagnostics = gemini_error_diagnostics(
-            exc,
-            model=model,
-            source_code=code,
-            prompt=prompt,
-        )
-        logger.error(
-            "[gemini] provider request failed  error_type=%s  model=%s  "
-            "http_status=%s  provider_code=%s  provider_error_code=%s  "
-            "provider_category=%s  message=%s",
-            type(exc).__name__,
-            diagnostics["model"],
-            diagnostics["http_status"],
-            diagnostics["provider_code"],
-            diagnostics["provider_error_code"],
-            diagnostics["provider_category"],
-            diagnostics["message"],
-        )
-        return groq_fallback
 
-    if not isinstance(raw, str) or not raw.strip():
-        logger.warning("[gemini] empty or malformed response")
-        return _fallback(
-            "Gemini returned an empty or malformed response.",
-            static_issues,
-            "gemini_response",
-        )
-
-    try:
-        result = _parse_response(raw, static_issues, code[:MAX_CODE_CHARS], language)
-    except _InvalidAIResponse as exc:
-        logger.warning(
-            "[gemini] invalid response  reason=%s  field=%s  detail=%s",
-            exc.reason,
-            exc.field or "-",
-            exc.detail or "-",
-        )
-        return _fallback(
-            "Gemini returned an invalid response.",
-            static_issues,
-            f"gemini_response_{exc.reason}",
-        )
-
-    logger.info(
-        "[gemini] review complete  issues=%d  overall_risk=%s",
-        len(result.get("issues", [])),
-        result.get("overall_risk"),
+    return _fallback(
+        "Gemini could not complete a valid review.",
+        static_issues,
+        "gemini_response_invalid",
     )
-    return result
 
 
 # ── Main entry point ──────────────────────────────────────────────────────────
@@ -799,6 +835,7 @@ def run_ai_review(
                     static_issues,
                     code[:MAX_CODE_CHARS],
                     language,
+                    provider="groq",
                 )
             except _InvalidAIResponse as exc:
                 logger.warning(
@@ -1003,6 +1040,67 @@ def test_groq_connection() -> dict[str, Any]:
         return {"status": "error", "message": "Groq API connection failed."}
 
 
+def test_gemini_connection() -> dict[str, Any]:
+    """Verify the configured Gemini key and model with a small structured request."""
+    client = _get_gemini_client()
+    if client is None:
+        return {
+            "status": "error",
+            "message": "GEMINI_API_KEY is not configured.",
+            "failure_category": "not_configured",
+        }
+
+    model = os.getenv("GEMINI_REVIEW_MODEL", "").strip() or DEFAULT_GEMINI_MODEL
+    schema = {
+        "type": "object",
+        "properties": {"status": {"type": "string", "enum": ["ok"]}},
+        "required": ["status"],
+    }
+    try:
+        response = client.models.generate_content(
+            model=model,
+            contents='Return exactly the JSON object {"status":"ok"}.',
+            config={
+                "max_output_tokens": 32,
+                "http_options": {"timeout": _gemini_timeout_ms()},
+                "response_mime_type": "application/json",
+                "response_schema": schema,
+            },
+        )
+        payload = _decode_json_object(getattr(response, "text", None) or "")
+        if payload.get("status") != "ok":
+            return {
+                "status": "error",
+                "model": model,
+                "message": "Gemini returned an unexpected connection-test response.",
+                "failure_category": "invalid_test_response",
+            }
+        return {"status": "ok", "model": model, "message": "Gemini API connection successful."}
+    except Exception as exc:  # noqa: BLE001
+        diagnostics = gemini_error_diagnostics(
+            exc,
+            model=model,
+            source_code="",
+            prompt='Return exactly the JSON object {"status":"ok"}.',
+        )
+        logger.error(
+            "[gemini] connection test failed  error_type=%s  model=%s  "
+            "http_status=%s  provider_code=%s  provider_category=%s  message=%s",
+            type(exc).__name__,
+            diagnostics["model"],
+            diagnostics["http_status"],
+            diagnostics["provider_code"],
+            diagnostics["provider_category"],
+            diagnostics["message"],
+        )
+        return {
+            "status": "error",
+            "model": model,
+            "message": "Gemini API connection failed. Check the configured key, model access, quota, and network.",
+            "failure_category": diagnostics["provider_category"],
+        }
+
+
 # ── Response parser ───────────────────────────────────────────────────────────
 
 def _decode_json_object(raw: str) -> dict[str, Any]:
@@ -1186,6 +1284,8 @@ def _parse_response(
     static_issues: list[dict],
     code: str,
     language: str,
+    *,
+    provider: str = "ai",
 ) -> dict[str, Any]:
     """Parse and strictly validate one complete AI review object."""
     data = _decode_json_object(raw)
@@ -1325,9 +1425,10 @@ def _parse_response(
             condition = diagnostics["failure_condition"]
             if condition:
                 logger.warning(
-                    "[groq] grounding rejected  reason=ungrounded  issue_index=%d  "
+                    "[%s] grounding rejected  reason=ungrounded  issue_index=%d  "
                     "cited_line=%d  line_exists=%s  references_exist=%s  "
                     "reference_count=%d  line_anchor_exists=%s  condition=%s",
+                    provider,
                     issue_index,
                     issue["line"],
                     diagnostics["line_exists"],

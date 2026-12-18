@@ -1347,7 +1347,7 @@ class ProjectUploadTests(unittest.TestCase):
 
         from app.main import app
 
-        def verify_token(token):
+        def verify_token(token, **kwargs):
             return {"uid": "user-2" if token == "other-user" else "user-1"}
 
         with patch.object(uploads, "chunk_bytes", return_value=4):

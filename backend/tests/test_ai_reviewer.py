@@ -26,6 +26,7 @@ from app.services.ai_reviewer import (
     _rate_limit_retry_seconds,
     _parse_response,
     run_ai_review,
+    test_gemini_connection,
 )
 
 
@@ -365,6 +366,7 @@ class AIReviewerResponseTests(unittest.TestCase):
         self.assertFalse(result["ai_available"])
         self.assertEqual(result["failure_category"], "gemini_response_truncated")
         self.assertEqual(result["static_issues"], [self.static_issue])
+        self.assertEqual(gemini.models.generate_content.call_count, 2)
 
     def test_gemini_response_uses_existing_grounding_and_preserves_static_findings(self):
         payload = deepcopy(self.valid_payload)
@@ -389,6 +391,10 @@ class AIReviewerResponseTests(unittest.TestCase):
 
         payload["issues"][0]["explanation"] = "The missing_helper() call is undefined."
         invalid_gemini = self._gemini_client(json.dumps(payload))
+        invalid_gemini.models.generate_content.side_effect = [
+            SimpleNamespace(text=json.dumps(payload)),
+            SimpleNamespace(text=json.dumps(payload)),
+        ]
         rejected, _ = self._run_with_groq_error(
             APIError("connection failed", request, body=None),
             invalid_gemini,
@@ -398,6 +404,9 @@ class AIReviewerResponseTests(unittest.TestCase):
         self.assertFalse(rejected["ai_available"])
         self.assertEqual(rejected["failure_category"], "gemini_response_ungrounded")
         self.assertEqual(rejected["static_issues"], [static_issue])
+        self.assertEqual(invalid_gemini.models.generate_content.call_count, 2)
+        retry_prompt = invalid_gemini.models.generate_content.call_args.kwargs["contents"]
+        self.assertIn("could not be grounded", retry_prompt)
 
     def test_gemini_missing_or_malformed_response_falls_back_safely(self):
         request = httpx.Request("POST", "https://api.groq.com")
@@ -413,6 +422,65 @@ class AIReviewerResponseTests(unittest.TestCase):
                 self.assertFalse(result["ai_available"])
                 self.assertEqual(result["issues"], [])
                 self.assertEqual(result["static_issues"], [self.static_issue])
+                self.assertEqual(gemini.models.generate_content.call_count, 2)
+
+    def test_gemini_ungrounded_first_response_can_recover_on_bounded_retry(self):
+        code = "value = 1\nsecond = 2\nthird = 3\ncall(value)\n"
+        invalid = deepcopy(self.valid_payload)
+        invalid["issues"][0].update(
+            title="Review of `missing_helper`",
+            explanation="The missing_helper() function is undefined.",
+            line=4,
+        )
+        corrected = deepcopy(self.valid_payload)
+        corrected["issues"][0].update(
+            title="Review of `value`",
+            explanation="The `value` variable is passed to call().",
+            line=4,
+        )
+        gemini = self._gemini_client("")
+        gemini.models.generate_content.side_effect = [
+            SimpleNamespace(text=json.dumps(invalid)),
+            SimpleNamespace(text=json.dumps(corrected)),
+        ]
+        request = httpx.Request("POST", "https://api.groq.com")
+        with (
+            patch("app.services.ai_reviewer._get_client", return_value=None),
+            patch("app.services.ai_reviewer._get_gemini_client", return_value=gemini),
+        ):
+            result = run_ai_review(
+                code=code,
+                language="python",
+                project_name="test-project",
+                static_issues=[self.static_issue],
+            )
+
+        self.assertTrue(result["ai_available"])
+        self.assertEqual(result["issues"][0]["title"], "Review of `value`")
+        self.assertEqual(gemini.models.generate_content.call_count, 2)
+        retry_prompt = gemini.models.generate_content.call_args_list[1].kwargs["contents"]
+        self.assertIn("could not be grounded", retry_prompt)
+
+    def test_gemini_connection_test_checks_key_model_and_structured_response(self):
+        gemini = self._gemini_client('{"status":"ok"}')
+        with (
+            patch("app.services.ai_reviewer._get_gemini_client", return_value=gemini),
+            patch.dict("os.environ", {"GEMINI_REVIEW_MODEL": "gemini-test-model"}),
+        ):
+            result = test_gemini_connection()
+
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["model"], "gemini-test-model")
+        request = gemini.models.generate_content.call_args.kwargs
+        self.assertEqual(request["model"], "gemini-test-model")
+        self.assertEqual(request["config"]["response_mime_type"], "application/json")
+        self.assertEqual(request["config"]["http_options"]["timeout"], 30_000)
+
+    def test_gemini_connection_test_reports_missing_key_without_request(self):
+        with patch("app.services.ai_reviewer._get_gemini_client", return_value=None):
+            result = test_gemini_connection()
+        self.assertEqual(result["status"], "error")
+        self.assertEqual(result["failure_category"], "not_configured")
 
     def test_provider_logs_redact_keys_and_submitted_credentials(self):
         groq_key = "groq-test-secret"

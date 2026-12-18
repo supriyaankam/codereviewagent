@@ -1,4 +1,4 @@
-from dotenv import load_dotenv
+﻿from dotenv import load_dotenv
 load_dotenv()  # load .env before any other import that reads env vars
 
 import asyncio
@@ -12,7 +12,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.auth import require_authenticated_user
 from app.routers import projects, reviews, feedback, standards, analyze, review, fix, dashboard
-from app.services.ai_reviewer import test_groq_connection
+from app.services.ai_reviewer import test_gemini_connection, test_groq_connection
 from app.services.firebase_service import firebase_health_check
 from app.services.project_upload_service import cleanup_expired_uploads
 
@@ -62,7 +62,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# ── Routers ──────────────────────────────────────────────────────────────────
+# Routers
 app.include_router(projects.router)
 app.include_router(reviews.router)
 app.include_router(feedback.router)
@@ -73,7 +73,7 @@ app.include_router(fix.router)
 app.include_router(dashboard.router)
 
 
-# ── Health ───────────────────────────────────────────────────────────────────
+# Health
 @app.get("/api/health", tags=["health"])
 def health_check():
     return {
@@ -82,14 +82,20 @@ def health_check():
     }
 
 
-# ── Groq connection test ──────────────────────────────────────────────────────
+# Groq connection test
 @app.get("/api/groq-test", tags=["health"])
 def groq_test(_: str = Depends(require_authenticated_user)):
-    """Verify the Groq API key and connection. Safe to call — never returns the key."""
+    """Verify the Groq API key and connection. Safe to call - never returns the key."""
     return test_groq_connection()
 
 
-# ── Firebase / Firestore health check ────────────────────────────────────────
+# Firebase / Firestore health check
+# Gemini connection test
+@app.get("/api/gemini-test", tags=["health"])
+def gemini_test(_: str = Depends(require_authenticated_user)):
+    """Verify Gemini API key and configured review model without exposing secrets."""
+    return test_gemini_connection()
+
 @app.get("/api/firebase/health", tags=["health"])
 def firebase_health(_: str = Depends(require_authenticated_user)):
     """
