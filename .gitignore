@@ -1,3 +1,4 @@
+
 # ──────────────────────────────────────────────
 # SECRETS — never commit these
 # ──────────────────────────────────────────────
@@ -16,6 +17,9 @@ frontend/.env.production.local
 # ──────────────────────────────────────────────
 backend/venv/
 backend/.venv/
+.venv/
+.venv_new/
+venv/
 **/__pycache__/
 **/*.pyc
 **/*.pyo
