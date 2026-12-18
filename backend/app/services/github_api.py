@@ -76,10 +76,6 @@ class GitHubClient:
                 return json.loads(response_data.decode("utf-8"))
 
         except HTTPError as exc:
-            response_body = exc.read().decode(
-                "utf-8", errors="replace"
-            )
-
             logger.error(
                 "GitHub API returned HTTP %s for %s",
                 exc.code,
@@ -87,17 +83,33 @@ class GitHubClient:
             )
 
             raise GitHubAPIError(
-                f"GitHub API error {exc.code}: {response_body[:1000]}"
+                f"GitHub API error {exc.code}."
             ) from exc
 
         except (URLError, TimeoutError) as exc:
-            logger.error("GitHub API connection failed: %s", exc)
+            logger.error(
+                "GitHub API connection failed: %s",
+                exc,
+            )
 
             raise GitHubAPIError(
                 "Unable to connect to GitHub API."
             ) from exc
 
-    def _get_paginated(self, endpoint: str) -> list[dict[str, Any]]:
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            logger.error(
+                "GitHub API returned an invalid response for %s",
+                endpoint,
+            )
+
+            raise GitHubAPIError(
+                "GitHub API returned an invalid response."
+            ) from exc
+
+    def _get_paginated(
+        self,
+        endpoint: str,
+    ) -> list[dict[str, Any]]:
         """Fetch all pages from a GitHub API endpoint."""
 
         results: list[dict[str, Any]] = []
@@ -135,14 +147,16 @@ class GitHubClient:
         pull_number: int,
     ) -> dict[str, Any]:
         endpoint = (
-            f"/repos/{quote(owner)}/{quote(repo)}"
+            f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
             f"/pulls/{pull_number}"
         )
 
         result = self._request("GET", endpoint)
 
         if not isinstance(result, dict):
-            raise GitHubAPIError("Invalid pull request response.")
+            raise GitHubAPIError(
+                "Invalid pull request response."
+            )
 
         return result
 
@@ -153,7 +167,7 @@ class GitHubClient:
         pull_number: int,
     ) -> list[dict[str, Any]]:
         endpoint = (
-            f"/repos/{quote(owner)}/{quote(repo)}"
+            f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
             f"/pulls/{pull_number}/files"
         )
 
@@ -170,7 +184,7 @@ class GitHubClient:
 
         safe_path = quote(path, safe="/")
         endpoint = (
-            f"/repos/{quote(owner)}/{quote(repo)}"
+            f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
             f"/contents/{safe_path}?ref={quote(ref, safe='')}"
         )
 
@@ -182,7 +196,12 @@ class GitHubClient:
         if result.get("type") != "file":
             return None
 
-        if result.get("size", 0) > MAX_FILE_BYTES:
+        size = result.get("size", 0)
+
+        if not isinstance(size, int) or size < 0:
+            return None
+
+        if size > MAX_FILE_BYTES:
             logger.warning(
                 "Skipping oversized PR file: %s",
                 path,
@@ -204,6 +223,10 @@ class GitHubClient:
             )
 
             if len(decoded) > MAX_FILE_BYTES:
+                logger.warning(
+                    "Skipping oversized decoded file: %s",
+                    path,
+                )
                 return None
 
             return decoded.decode("utf-8")
@@ -222,7 +245,7 @@ class GitHubClient:
         pull_number: int,
         head_sha: str,
     ) -> list[dict[str, Any]]:
-        """Collect supported file metadata, patches and new contents."""
+        """Collect changed file metadata and retrieve available text contents."""
 
         changed_files = self.get_pull_request_files(
             owner,
@@ -244,15 +267,26 @@ class GitHubClient:
                     "path": path,
                     "status": status,
                     "patch": item.get("patch"),
+                    "content": None,
                 })
                 continue
 
-            content = self.get_file_content(
-                owner,
-                repo,
-                path,
-                head_sha,
-            )
+            content = None
+
+            try:
+                content = self.get_file_content(
+                    owner,
+                    repo,
+                    path,
+                    head_sha,
+                )
+
+            except GitHubAPIError:
+                # A single inaccessible file must not stop the entire review.
+                logger.warning(
+                    "Unable to retrieve PR file content: %s",
+                    path,
+                )
 
             collected.append({
                 "path": path,
@@ -261,7 +295,6 @@ class GitHubClient:
                 "content": content,
             })
 
-            # Avoid making GitHub API requests too rapidly.
             time.sleep(0.05)
 
         return collected
@@ -278,7 +311,7 @@ class GitHubClient:
         """Publish inline review comments and a review summary."""
 
         endpoint = (
-            f"/repos/{quote(owner)}/{quote(repo)}"
+            f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
             f"/pulls/{pull_number}/reviews"
         )
 
@@ -291,7 +324,18 @@ class GitHubClient:
         if comments:
             payload["comments"] = comments
 
-        return self._request("POST", endpoint, payload)
+        result = self._request(
+            "POST",
+            endpoint,
+            payload,
+        )
+
+        if not isinstance(result, dict):
+            raise GitHubAPIError(
+                "Invalid GitHub pull request review response."
+            )
+
+        return result
 
     def create_issue_comment(
         self,
@@ -303,12 +347,19 @@ class GitHubClient:
         """Publish a normal PR conversation comment."""
 
         endpoint = (
-            f"/repos/{quote(owner)}/{quote(repo)}"
+            f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
             f"/issues/{issue_number}/comments"
         )
 
-        return self._request(
+        result = self._request(
             "POST",
             endpoint,
             {"body": body},
         )
+
+        if not isinstance(result, dict):
+            raise GitHubAPIError(
+                "Invalid GitHub issue comment response."
+            )
+
+        return result
