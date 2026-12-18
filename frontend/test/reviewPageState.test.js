@@ -9,6 +9,7 @@ import {
   attachAcceptedAutoFix,
   createReviewRequest,
   createEmptyReviewSession,
+  getLanguageStarterTemplate,
   findingIdentity,
   getProposedChangePresentation,
   getReviewPageMode,
@@ -30,6 +31,18 @@ test('opening Code Review initializes an empty editor with no displayed results'
   assert.equal(session.reviewedCode, '');
   assert.equal(session.sourceChanged, false);
   assert.equal(session.error, '');
+});
+
+test('language selection provides a basic starter template', () => {
+  assert.equal(
+    getLanguageStarterTemplate('C++'),
+    '#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n\n  return 0;\n}',
+  );
+  assert.equal(
+    getLanguageStarterTemplate('Python'),
+    '',
+  );
+  assert.equal(getLanguageStarterTemplate('Unknown'), '');
 });
 
 test('a fresh Code Review route does not fetch or restore a previous review', async () => {
