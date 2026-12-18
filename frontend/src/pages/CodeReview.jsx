@@ -18,6 +18,7 @@ import {
   getReviewPageMode,
   isFixReanalysisClean,
   prepareAutoFixForSource,
+  getLanguageStarterTemplate,
 } from '../utils/reviewPageState';
 import { apiUrl } from '../services/api';
 import { getBeginnerExplanationRows } from '../utils/reviewIssuePresentation';
@@ -1430,7 +1431,6 @@ export default function CodeReview() {
   const skipRestoreRef = useRef(false);
   const reviewPageMode = getReviewPageMode(searchParams);
   const requestedReviewId = reviewPageMode.type === 'saved' ? reviewPageMode.reviewId : null;
-
   useEffect(() => {
     if (skipRestoreRef.current) {
       skipRestoreRef.current = false;
@@ -1489,7 +1489,20 @@ export default function CodeReview() {
   }, [currentUser, requestedReviewId]);
 
   function handleChange(e) {
-    setForm((current) => ({ ...current, [e.target.name]: e.target.value }));
+    if (e.target.name === 'language') {
+      setForm((current) => {
+        const template = getLanguageStarterTemplate(e.target.value);
+        const codeIsStarter = !current.code.trim()
+          || current.code === getLanguageStarterTemplate(current.language);
+        return {
+          ...current,
+          language: e.target.value,
+          code: codeIsStarter ? template : current.code,
+        };
+      });
+    } else {
+      setForm((current) => ({ ...current, [e.target.name]: e.target.value }));
+    }
     if (result) setResult(null);   // reset results on form change
     setSourceChanged(false);
     setError('');
@@ -1500,7 +1513,16 @@ export default function CodeReview() {
   function chooseLanguage(language, confirm = false) {
     const option = LANGUAGE_LABELS[language?.toLowerCase()];
     if (!option) return;
-    setForm((current) => ({ ...current, language: option }));
+    setForm((current) => {
+      const template = getLanguageStarterTemplate(option);
+      const codeIsStarter = !current.code.trim()
+        || current.code === getLanguageStarterTemplate(current.language);
+      return {
+        ...current,
+        language: option,
+        code: codeIsStarter ? template : current.code,
+      };
+    });
     setLanguageConfirmed(confirm);
     setLanguageValidation(null);
     setError('');
