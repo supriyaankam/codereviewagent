@@ -54,3 +54,9 @@ yarn-error.log*
 Thumbs.db
 *.swp
 *.swo
+
+
+# Root virtual environments
+.venv/
+.venv_new/
+venv/
