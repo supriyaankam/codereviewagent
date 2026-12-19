@@ -1,4 +1,4 @@
-﻿"""
+"""
 CodeGuard AI - Common R1 and R2 validation sample.
 Intentional bugs and clean functions for testing.
 """
