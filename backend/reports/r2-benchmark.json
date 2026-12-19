@@ -7,7 +7,7 @@
     "sample_count": 60,
     "buggy_sample_count": 30,
     "clean_sample_count": 30,
-    "generated_at_utc": "2026-12-19T05:06:18.465984+00:00",
+    "generated_at_utc": "2026-12-19T06:44:39.600496+00:00",
     "submitted_source_executed": false,
     "matching_policy": "Buggy samples count as detected only when a finding category matches an expected category and every configured bug-specific term group matches the finding title or explanation. Findings on clean samples count as sample-level false positives.",
     "targets": {
@@ -34,7 +34,7 @@
   },
   "environment": {
     "python": "3.11.9",
-    "git_revision": "0a5afe73ddf7347ce79bc62052815397b0523295",
+    "git_revision": "cfd725bccd1a54c769217a1c48e9a65d99fad29b",
     "packages": {
       "pylint": "3.3.7",
       "bandit": "1.8.3",
@@ -1002,12 +1002,12 @@
       }
     },
     "ai_plus_static": {
-      "tp": 27,
-      "fp": 3,
-      "tn": 27,
-      "fn": 3,
-      "detection_rate": 0.9,
-      "false_positive_rate": 0.1,
+      "tp": 23,
+      "fp": 8,
+      "tn": 22,
+      "fn": 7,
+      "detection_rate": 0.7666666666666667,
+      "false_positive_rate": 0.26666666666666666,
       "bug_samples": 30,
       "clean_samples": 30,
       "outcomes": {
@@ -1016,39 +1016,21 @@
           "matched_findings": [],
           "unmatched_findings": [
             {
-              "severity": "error",
+              "severity": "warning",
               "category": "quality",
-              "title": "Potential ZeroDivisionError in `average` when input is empty",
-              "explanation": "Dividing by `len(values)` without checking for an empty list can cause a runtime ZeroDivisionError.",
-              "recommendation": "Add a check for an empty list before division, e.g., `if not values: return 0` or raise a ValueError.",
+              "title": "Potential ZeroDivisionError in `average`",
+              "explanation": "The function `average` calculates `sum(values) / len(values)`. If `values` is an empty list, `len(values)` is 0, resulting in a runtime ZeroDivisionError.",
+              "recommendation": "Add a check for an empty list or return a default value (such as 0) when `values` is empty.\n\n```python\ndef average(values):\n    if not values:\n        return 0\n    return sum(values) / len(values)\n```",
               "line": 4,
               "source": "ai",
               "confidence": "high",
               "beginner_explanation": {
-                "problem": "The function divides by the length of the list without checking if the list is empty.",
-                "cause": "When `values` is empty, `len(values)` is 0, causing division by zero.",
-                "impact": "Raises a `ZeroDivisionError` at runtime, crashing the program.",
-                "fix": "Check that the list is not empty before dividing, or handle the empty case explicitly.",
-                "example": "def average(values):\n    if not values:\n        return 0\n    return sum(values) / len(values)",
-                "concept": "Error handling / defensive programming"
-              }
-            },
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing type hints for function `average`",
-              "explanation": "The function `average` does not specify type annotations for its parameter or return value, reducing readability and static analysis support.",
-              "recommendation": "Add appropriate type hints, e.g., `def average(values: List[float]) -> float:`.",
-              "line": 2,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "The function `average` has no type annotations for its parameters or return value.",
-                "cause": "Python does not enforce types, and the code lacks explicit hints.",
-                "impact": "Reduces code readability and makes static analysis harder.",
-                "fix": "Add type hints, e.g., `def average(values: List[float]) -> float:`.",
-                "example": "from typing import List\n\ndef average(values: List[float]) -> float:\n    if not values:\n        return 0.0\n    return sum(values) / len(values)",
-                "concept": "Type hinting"
+                "problem": "Dividing by zero causes your program to crash.",
+                "cause": "When the input list is empty, its length is zero, and dividing any number by zero is mathematically undefined.",
+                "impact": "Your application will crash with a ZeroDivisionError when processing empty data collections.",
+                "fix": "Check if the list is empty before performing the division.",
+                "example": "if not values: return 0",
+                "concept": "Zero Division Error"
               }
             }
           ]
@@ -1056,26 +1038,7 @@
         "bug-002-zero-modulo": {
           "predicted_bug": false,
           "matched_findings": [],
-          "unmatched_findings": [
-            {
-              "severity": "warning",
-              "category": "quality",
-              "title": "Potential ZeroDivisionError when bucket_size is zero",
-              "explanation": "The modulo operation 'value % bucket_size' will raise a ZeroDivisionError if bucket_size is zero, causing the program to crash at runtime.",
-              "recommendation": "Add a check for zero before performing the modulo, e.g.,\n```python\nif bucket_size == 0:\n    raise ValueError(\"bucket_size must be non-zero\")\nreturn value % bucket_size\n```",
-              "line": 4,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "The code tries to compute value % bucket_size even when bucket_size could be zero.",
-                "cause": "Modulo by zero is undefined and Python raises a ZeroDivisionError.",
-                "impact": "The program will crash with an exception if bucket_size is zero.",
-                "fix": "Check if bucket_size is zero and handle it, such as raising a clear error or returning a default value.",
-                "example": "```python\nif bucket_size == 0:\n    raise ValueError(\"bucket_size cannot be zero\")\n```",
-                "concept": "division by zero error handling"
-              }
-            }
-          ]
+          "unmatched_findings": []
         },
         "bug-003-eval-input": {
           "predicted_bug": true,
@@ -1120,24 +1083,6 @@
               "team_standard": false,
               "standard_id": "",
               "standard_name": ""
-            },
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing type hints",
-              "explanation": "The function `parse_expression` does not specify type annotations for its parameter or return value.",
-              "recommendation": "Add type hints, e.g., `def parse_expression(user_expression: str) -> Any:` (or a more specific return type).",
-              "line": 3,
-              "source": "ai",
-              "confidence": "medium",
-              "beginner_explanation": {
-                "problem": "The function definition lacks type annotations.",
-                "cause": "No type hints were provided for the argument or return type.",
-                "impact": "Missing hints reduce code readability and static analysis usefulness.",
-                "fix": "Add appropriate type hints to the function signature.",
-                "example": "def parse_expression(user_expression: str) -> Any:",
-                "concept": "type hinting in Python"
-              }
             }
           ]
         },
@@ -1171,26 +1116,7 @@
               "standard_name": ""
             }
           ],
-          "unmatched_findings": [
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing type hint for parameter",
-              "explanation": "The parameter `user_code` in `run_snippet` does not have a type annotation, reducing code clarity and static analysis usefulness.",
-              "recommendation": "Add a type hint, e.g., `def run_snippet(user_code: str):`.",
-              "line": 2,
-              "source": "ai",
-              "confidence": "medium",
-              "beginner_explanation": {
-                "problem": "The function parameter `user_code` lacks a type annotation.",
-                "cause": "No type hint was provided in the function definition.",
-                "impact": "Reduces readability and hampers static type checking tools.",
-                "fix": "Add a type hint to the parameter, such as `user_code: str`.",
-                "example": "def run_snippet(user_code: str):\n    exec(user_code)",
-                "concept": "Type hinting"
-              }
-            }
-          ]
+          "unmatched_findings": []
         },
         "bug-005-hardcoded-password": {
           "predicted_bug": true,
@@ -1260,26 +1186,7 @@
               "standard_name": ""
             }
           ],
-          "unmatched_findings": [
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing type hints",
-              "explanation": "The function parameters `cursor` and `user_name` and the return value have no type annotations, reducing code readability and static analysis effectiveness.",
-              "recommendation": "Add appropriate type hints, e.g., `def find_user(cursor: sqlite3.Cursor, user_name: str) -> Any:`.",
-              "line": 2,
-              "source": "ai",
-              "confidence": "medium",
-              "beginner_explanation": {
-                "problem": "The function definition does not specify expected types for its arguments or return value.",
-                "cause": "Python allows functions without type annotations.",
-                "impact": "Lack of type information can lead to misuse and makes tooling less helpful.",
-                "fix": "Add type hints to the function signature.",
-                "example": "def find_user(cursor: sqlite3.Cursor, user_name: str) -> list[dict]:",
-                "concept": "Type hinting in Python"
-              }
-            }
-          ]
+          "unmatched_findings": []
         },
         "bug-008-shell-injection": {
           "predicted_bug": true,
@@ -1426,46 +1333,9 @@
               "team_standard": false,
               "standard_id": "",
               "standard_name": ""
-            },
-            {
-              "severity": "critical",
-              "category": "security",
-              "title": "Weak MD5 hash usage",
-              "explanation": "Using hashlib.md5 to hash passwords provides a fast, insecure hash that is vulnerable to collisions and brute‑force attacks, making password storage unsafe.",
-              "recommendation": "Replace MD5 with a strong password‑hashing algorithm such as bcrypt, argon2, or at minimum SHA‑256 with a unique salt per password.",
-              "line": 5,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "The code hashes passwords with MD5.",
-                "cause": "MD5 is designed for speed, not for protecting passwords, and has known cryptographic weaknesses.",
-                "impact": "Attackers can recover or forge password hashes, compromising user accounts.",
-                "fix": "Use a dedicated password‑hashing library (e.g., bcrypt) or a stronger hash like SHA‑256 with a per‑password salt.",
-                "example": "import bcrypt\nhashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt())",
-                "concept": "cryptographic hash functions and password hashing"
-              }
             }
           ],
-          "unmatched_findings": [
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing type hints for function signature",
-              "explanation": "The function `password_digest` does not specify type annotations for its parameter or return value, reducing readability and static analysis benefits.",
-              "recommendation": "Add type hints, e.g., `def password_digest(password: str) -> str:`.",
-              "line": 3,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "The function definition lacks type annotations.",
-                "cause": "Python allows optional type hints, and they were omitted here.",
-                "impact": "Without hints, IDEs and type checkers cannot verify correct usage, making maintenance harder.",
-                "fix": "Add `: str` to the `password` parameter and `-> str` to the function definition.",
-                "example": "def password_digest(password: str) -> str:",
-                "concept": "Python type hinting"
-              }
-            }
-          ]
+          "unmatched_findings": []
         },
         "bug-013-insecure-random-token": {
           "predicted_bug": true,
@@ -1487,27 +1357,8 @@
           "unmatched_findings": []
         },
         "bug-014-path-traversal": {
-          "predicted_bug": true,
-          "matched_findings": [
-            {
-              "severity": "critical",
-              "category": "security",
-              "title": "Path Traversal Vulnerability in `read_document`",
-              "explanation": "The `read_document` function combines `root` and `user_path` using `Path(root) / user_path`. If `user_path` contains absolute paths or `../` sequences, it can resolve to locations outside of `root`, allowing unauthorized file reads.",
-              "recommendation": "Validate that the resolved path stays within the intended root directory by checking `.resolve()` or `.relative_to()` before reading the file.",
-              "line": 5,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "Unsanitized user input is used to build a file path, allowing users to access files they shouldn't.",
-                "cause": "The code appends `user_path` directly to `root` without checking if the resulting path escapes the base directory.",
-                "impact": "An attacker could read sensitive system files or private data by passing values like `../../etc/passwd`.",
-                "fix": "Resolve the path and verify that it starts with the root directory path before opening it.",
-                "example": "base = Path(root).resolve()\ntarget = (base / user_path).resolve()\nif not target.is_relative_to(base):\n    raise ValueError('Access denied')",
-                "concept": "Path Traversal"
-              }
-            }
-          ],
+          "predicted_bug": false,
+          "matched_findings": [],
           "unmatched_findings": []
         },
         "bug-015-insecure-temp-file": {
@@ -1637,74 +1488,18 @@
               "team_standard": false,
               "standard_id": "",
               "standard_name": ""
-            },
-            {
-              "severity": "error",
-              "category": "quality",
-              "title": "Missing return statement in 'discounted_price'",
-              "explanation": "The function `discounted_price` calculates a value but does not return it, meaning it will implicitly return None.",
-              "recommendation": "Add a return statement before the expression on line 4.",
-              "line": 4,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "The function does not return the discounted price to whoever called it.",
-                "cause": "The 'return' keyword was omitted before the calculation.",
-                "impact": "Any code calling `discounted_price()` will receive None instead of the expected number.",
-                "fix": "Prepend 'return' to the expression.",
-                "example": "return price - price * discount",
-                "concept": "Function Return Values"
-              }
             }
           ],
           "unmatched_findings": []
         },
         "bug-019-off-by-one": {
-          "predicted_bug": true,
-          "matched_findings": [
-            {
-              "severity": "error",
-              "category": "quality",
-              "title": "Off-by-one error in range function `range(len(items) - 1)`",
-              "explanation": "The loop uses `range(len(items) - 1)`, which stops one element short of the end of the list. As a result, the last item in `items` is never processed or appended to the `processed` list.",
-              "recommendation": "Change the loop range to `range(len(items))` or simply iterate directly over the list items using `for item in items:`.",
-              "line": 5,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "The function misses the last item in the input list.",
-                "cause": "Subtracting 1 from the length of the list in the `range()` function causes the loop to finish before reaching the final element.",
-                "impact": "Data is silently dropped, leading to incorrect output when processing collections.",
-                "fix": "Iterate over the entire collection without subtracting 1, such as `for index in range(len(items)):` or `for item in items:`.",
-                "example": "for item in items:\n    processed.append(item)",
-                "concept": "Off-by-one error"
-              }
-            }
-          ],
+          "predicted_bug": false,
+          "matched_findings": [],
           "unmatched_findings": []
         },
         "bug-020-remove-while-iterating": {
-          "predicted_bug": true,
-          "matched_findings": [
-            {
-              "severity": "warning",
-              "category": "quality",
-              "title": "Modifying list during iteration",
-              "explanation": "Iterating over a list using a `for` loop while removing items from it using `items.remove(item)` alters the list's indices on the fly, causing subsequent elements to be skipped.",
-              "recommendation": "Iterate over a copy or use list comprehension instead, such as `items[:] = [item for item in items if item]`.",
-              "line": 5,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "Items are being removed from the list while the loop is actively reading through it.",
-                "cause": "When an item is removed, all subsequent items shift left, causing the loop to skip the next item.",
-                "impact": "Some empty items might not get removed because the loop skips over them.",
-                "fix": "Create a new list or iterate over a slice copy, or filter the list using a list comprehension.",
-                "example": "items[:] = [x for x in items if x]",
-                "concept": "mutation during iteration"
-              }
-            }
-          ],
+          "predicted_bug": false,
+          "matched_findings": [],
           "unmatched_findings": []
         },
         "bug-021-identity-string": {
@@ -1727,27 +1522,8 @@
           "unmatched_findings": []
         },
         "bug-022-float-equality": {
-          "predicted_bug": true,
-          "matched_findings": [
-            {
-              "severity": "warning",
-              "category": "quality",
-              "title": "Direct floating-point equality comparison",
-              "explanation": "Comparing floating-point numbers directly with `==` can cause unexpected results due to precision limitations in IEEE 754 floating-point representation.",
-              "recommendation": "Use `math.isclose()` to compare floating-point numbers with an appropriate tolerance instead of using `==`.",
-              "line": 4,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "Comparing decimals using '==' often fails because computers store decimals with tiny rounding errors.",
-                "cause": "Fractions like 0.1 cannot be represented precisely in binary format.",
-                "impact": "The function might return False even when the numbers appear equal.",
-                "fix": "Use math.isclose(value, 0.1) instead.",
-                "example": "import math\nmath.isclose(value, 0.1)",
-                "concept": "Floating-point precision"
-              }
-            }
-          ],
+          "predicted_bug": false,
+          "matched_findings": [],
           "unmatched_findings": []
         },
         "bug-023-unclosed-file": {
@@ -1926,19 +1702,19 @@
             {
               "severity": "error",
               "category": "quality",
-              "title": "List Aliasing Causes Data Loss in `backup`",
-              "explanation": "In `clear_and_restore`, `backup = items` creates a reference (alias) to the original list instead of copying its contents. Calling `items.clear()` modifies the underlying list in place, which also empties `backup`, rendering the return value useless for restoration.",
-              "recommendation": "Create a shallow copy of the list using `backup = list(items)` or `backup = items[:]` before clearing.",
+              "title": "List aliasing causes unintended mutation in `clear_and_restore`",
+              "explanation": "In `clear_and_restore`, `backup = items` assigns a reference to the same list object rather than creating a new list. Consequently, calling `items.clear()` clears the list referenced by both `items` and `backup`, resulting in an empty list being returned.",
+              "recommendation": "Create a shallow copy of the list using `backup = list(items)` or `backup = items[:]` before calling `items.clear()`.",
               "line": 4,
               "source": "ai",
               "confidence": "high",
               "beginner_explanation": {
                 "problem": "The backup list becomes empty when the original list is cleared.",
-                "cause": "Assigning a list with `backup = items` only points to the same list in memory rather than duplicating it.",
-                "impact": "You lose your data and cannot restore the items.",
-                "fix": "Copy the list using `backup = list(items)` instead.",
+                "cause": "In Python, assigning a list variable to another variable (backup = items) makes both variables point to the exact same list in memory rather than making a separate copy.",
+                "impact": "You lose the data you intended to back up because clearing one variable clears the other.",
+                "fix": "Create a copy of the list using list() or slicing like backup = list(items).",
                 "example": "backup = list(items)",
-                "concept": "Reference vs Copy"
+                "concept": "Aliasing and References"
               }
             }
           ],
@@ -1982,17 +1758,17 @@
             {
               "severity": "critical",
               "category": "quality",
-              "title": "Infinite recursion in `count_down` due to missing base case",
-              "explanation": "The function `count_down` calls itself recursively without checking for a termination condition, which will cause a maximum recursion depth exceeded error at runtime.",
-              "recommendation": "Add a base case to stop recursion, for example: if number <= 0: return 0",
+              "title": "Infinite recursion in `count_down` without base case",
+              "explanation": "The function `count_down` calls itself recursively with `count_down(number - 1)` without any conditional check to stop the recursion. This will cause a RecursionError at runtime.",
+              "recommendation": "Add a base case to terminate the recursion, for example:\n```python\ndef count_down(number):\n    if number <= 0:\n        return\n    return count_down(number - 1)\n```",
               "line": 4,
               "source": "ai",
               "confidence": "high",
               "beginner_explanation": {
-                "problem": "The function calls itself forever without stopping.",
-                "cause": "There is no conditional statement (like an 'if') to stop the recursive calls.",
-                "impact": "The program will crash with a RecursionError.",
-                "fix": "Add a check to return when a certain condition is met.",
+                "problem": "The function calls itself over and over again forever.",
+                "cause": "There is no condition (base case) to tell the function when to stop calling itself.",
+                "impact": "The program will crash with a RecursionError when it runs out of memory.",
+                "fix": "Add an 'if' statement to check when the function should stop and return.",
                 "example": "if number <= 0: return",
                 "concept": "Recursion"
               }
@@ -2011,28 +1787,9 @@
           "unmatched_findings": []
         },
         "clean-002-safe-modulo": {
-          "predicted_bug": true,
+          "predicted_bug": false,
           "matched_findings": [],
-          "unmatched_findings": [
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing type hints",
-              "explanation": "Adding type hints to the `bucket` function parameters and return value improves code readability and tooling support.",
-              "recommendation": "Add type annotations such as `def bucket(value: int, bucket_size: int) -> int:`.",
-              "line": 2,
-              "source": "ai",
-              "confidence": "low",
-              "beginner_explanation": {
-                "problem": "The function does not specify the types of its inputs and outputs.",
-                "cause": "Python is dynamically typed, so type hints are optional.",
-                "impact": "Other developers or tools have to guess what data types are expected.",
-                "fix": "Add type hints to the function signature.",
-                "example": "def bucket(value: int, bucket_size: int) -> int:",
-                "concept": "Type hinting"
-              }
-            }
-          ]
+          "unmatched_findings": []
         },
         "clean-003-literal-expression-parser": {
           "predicted_bug": false,
@@ -2160,14 +1917,52 @@
           "unmatched_findings": []
         },
         "clean-012-password-hash-interface": {
-          "predicted_bug": false,
+          "predicted_bug": true,
           "matched_findings": [],
-          "unmatched_findings": []
+          "unmatched_findings": [
+            {
+              "severity": "info",
+              "category": "style",
+              "title": "Missing type hints for `password_digest`",
+              "explanation": "Adding type hints to `password` and `password_hasher` improves code clarity and IDE support.",
+              "recommendation": "Add type annotations to the function parameters and return type.",
+              "line": 2,
+              "source": "ai",
+              "confidence": "high",
+              "beginner_explanation": {
+                "problem": "The function parameters do not declare their expected data types.",
+                "cause": "Type hints were omitted in the function signature.",
+                "impact": "It is slightly harder for other developers and tools to know what types are expected.",
+                "fix": "Add type hints like `def password_digest(password: str, password_hasher: Any) -> str:`",
+                "example": "def password_digest(password: str, password_hasher) -> str:",
+                "concept": "Type Hinting"
+              }
+            }
+          ]
         },
         "clean-013-cryptographic-token": {
-          "predicted_bug": false,
+          "predicted_bug": true,
           "matched_findings": [],
-          "unmatched_findings": []
+          "unmatched_findings": [
+            {
+              "severity": "info",
+              "category": "style",
+              "title": "Missing type annotations",
+              "explanation": "The function `make_reset_token` lacks a return type hint.",
+              "recommendation": "Add a return type hint, e.g., `def make_reset_token() -> str:`.",
+              "line": 3,
+              "source": "ai",
+              "confidence": "low",
+              "beginner_explanation": {
+                "problem": "The function does not specify what type of data it returns.",
+                "cause": "Type hints were omitted from the function signature.",
+                "impact": "It makes it slightly harder for other developers and IDEs to understand what the function outputs without reading its body.",
+                "fix": "Add `-> str` to the end of the function definition.",
+                "example": "def make_reset_token() -> str:",
+                "concept": "Type Hinting"
+              }
+            }
+          ]
         },
         "clean-014-contained-path": {
           "predicted_bug": false,
@@ -2190,9 +1985,28 @@
           "unmatched_findings": []
         },
         "clean-018-returned-discount": {
-          "predicted_bug": false,
+          "predicted_bug": true,
           "matched_findings": [],
-          "unmatched_findings": []
+          "unmatched_findings": [
+            {
+              "severity": "info",
+              "category": "style",
+              "title": "Missing Type Hints",
+              "explanation": "The function 'discounted_price' lacks type hints for its parameters and return value.",
+              "recommendation": "Add type hints to improve code readability and maintainability, such as def discounted_price(price: float, discount: float) -> float:",
+              "line": 2,
+              "source": "ai",
+              "confidence": "low",
+              "beginner_explanation": {
+                "problem": "The function does not specify what types of data it expects or returns.",
+                "cause": "Type hints are optional in Python.",
+                "impact": "It can be slightly harder for other developers to know what arguments to pass without reading the code inside.",
+                "fix": "Add type hints like ': float' to parameters and '-> float' to the function signature.",
+                "example": "def discounted_price(price: float, discount: float) -> float:",
+                "concept": "Type Hinting"
+              }
+            }
+          ]
         },
         "clean-019-full-iteration": {
           "predicted_bug": false,
@@ -2205,9 +2019,28 @@
           "unmatched_findings": []
         },
         "clean-021-value-string-comparison": {
-          "predicted_bug": false,
+          "predicted_bug": true,
           "matched_findings": [],
-          "unmatched_findings": []
+          "unmatched_findings": [
+            {
+              "severity": "info",
+              "category": "style",
+              "title": "Missing type hints",
+              "explanation": "Adding type hints to `is_ready` would improve code clarity and IDE support.",
+              "recommendation": "Add type annotations such as `def is_ready(state: str) -> bool:`.",
+              "line": 2,
+              "source": "ai",
+              "confidence": "low",
+              "beginner_explanation": {
+                "problem": "The function does not specify the types of its parameters or return value.",
+                "cause": "Python is dynamically typed, so type hints are optional.",
+                "impact": "It is slightly harder for other developers or tools to know what type of argument `state` expects.",
+                "fix": "Add type hints to the function signature.",
+                "example": "def is_ready(state: str) -> bool:",
+                "concept": "Type Hinting"
+              }
+            }
+          ]
         },
         "clean-022-tolerant-float-check": {
           "predicted_bug": false,
@@ -2215,9 +2048,28 @@
           "unmatched_findings": []
         },
         "clean-023-managed-file": {
-          "predicted_bug": false,
+          "predicted_bug": true,
           "matched_findings": [],
-          "unmatched_findings": []
+          "unmatched_findings": [
+            {
+              "severity": "info",
+              "category": "style",
+              "title": "Missing type hints",
+              "explanation": "Adding type hints to the function parameters and return value improves code readability and maintainability.",
+              "recommendation": "Add type annotations such as `path: str -> str` to `read_first_line`.",
+              "line": 2,
+              "source": "ai",
+              "confidence": "high",
+              "beginner_explanation": {
+                "problem": "The function does not specify the expected data types for its inputs and outputs.",
+                "cause": "Python is dynamically typed, so type hints are optional.",
+                "impact": "Other developers or tools have to guess what type of argument `path` should be.",
+                "fix": "Add type hints to function signatures.",
+                "example": "def read_first_line(path: str) -> str:",
+                "concept": "Type Hinting"
+              }
+            }
+          ]
         },
         "clean-024-request-timeout": {
           "predicted_bug": false,
@@ -2245,9 +2097,28 @@
           "unmatched_findings": []
         },
         "clean-029-terminating-recursion": {
-          "predicted_bug": false,
+          "predicted_bug": true,
           "matched_findings": [],
-          "unmatched_findings": []
+          "unmatched_findings": [
+            {
+              "severity": "info",
+              "category": "style",
+              "title": "Missing type hints",
+              "explanation": "The function `count_down` lacks type hints for its parameter and return value.",
+              "recommendation": "Add type hints to improve code readability and maintainability, such as def count_down(number: int) -> int:",
+              "line": 2,
+              "source": "ai",
+              "confidence": "high",
+              "beginner_explanation": {
+                "problem": "The function does not specify what data type the input `number` should be or what type it will return.",
+                "cause": "Python is dynamically typed, so type hints are optional.",
+                "impact": "Other developers or tools won't know the expected types without reading the function body.",
+                "fix": "Add type annotations like `number: int` and `-> int`.",
+                "example": "def count_down(number: int) -> int:",
+                "concept": "Type Hinting"
+              }
+            }
+          ]
         },
         "clean-030-checked-index": {
           "predicted_bug": false,
@@ -2257,53 +2128,35 @@
       }
     },
     "ai_only_available_samples": {
-      "tp": 8,
-      "fp": 1,
-      "tn": 25,
-      "fn": 22,
-      "detection_rate": 0.26666666666666666,
-      "false_positive_rate": 0.038461538461538464,
-      "bug_samples": 30,
-      "clean_samples": 26,
+      "tp": 2,
+      "fp": 6,
+      "tn": 22,
+      "fn": 10,
+      "detection_rate": 0.16666666666666666,
+      "false_positive_rate": 0.21428571428571427,
+      "bug_samples": 12,
+      "clean_samples": 28,
       "outcomes": {
         "bug-001-zero-division": {
           "predicted_bug": false,
           "matched_findings": [],
           "unmatched_findings": [
             {
-              "severity": "error",
+              "severity": "warning",
               "category": "quality",
-              "title": "Potential ZeroDivisionError in `average` when input is empty",
-              "explanation": "Dividing by `len(values)` without checking for an empty list can cause a runtime ZeroDivisionError.",
-              "recommendation": "Add a check for an empty list before division, e.g., `if not values: return 0` or raise a ValueError.",
+              "title": "Potential ZeroDivisionError in `average`",
+              "explanation": "The function `average` calculates `sum(values) / len(values)`. If `values` is an empty list, `len(values)` is 0, resulting in a runtime ZeroDivisionError.",
+              "recommendation": "Add a check for an empty list or return a default value (such as 0) when `values` is empty.\n\n```python\ndef average(values):\n    if not values:\n        return 0\n    return sum(values) / len(values)\n```",
               "line": 4,
               "source": "ai",
               "confidence": "high",
               "beginner_explanation": {
-                "problem": "The function divides by the length of the list without checking if the list is empty.",
-                "cause": "When `values` is empty, `len(values)` is 0, causing division by zero.",
-                "impact": "Raises a `ZeroDivisionError` at runtime, crashing the program.",
-                "fix": "Check that the list is not empty before dividing, or handle the empty case explicitly.",
-                "example": "def average(values):\n    if not values:\n        return 0\n    return sum(values) / len(values)",
-                "concept": "Error handling / defensive programming"
-              }
-            },
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing type hints for function `average`",
-              "explanation": "The function `average` does not specify type annotations for its parameter or return value, reducing readability and static analysis support.",
-              "recommendation": "Add appropriate type hints, e.g., `def average(values: List[float]) -> float:`.",
-              "line": 2,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "The function `average` has no type annotations for its parameters or return value.",
-                "cause": "Python does not enforce types, and the code lacks explicit hints.",
-                "impact": "Reduces code readability and makes static analysis harder.",
-                "fix": "Add type hints, e.g., `def average(values: List[float]) -> float:`.",
-                "example": "from typing import List\n\ndef average(values: List[float]) -> float:\n    if not values:\n        return 0.0\n    return sum(values) / len(values)",
-                "concept": "Type hinting"
+                "problem": "Dividing by zero causes your program to crash.",
+                "cause": "When the input list is empty, its length is zero, and dividing any number by zero is mathematically undefined.",
+                "impact": "Your application will crash with a ZeroDivisionError when processing empty data collections.",
+                "fix": "Check if the list is empty before performing the division.",
+                "example": "if not values: return 0",
+                "concept": "Zero Division Error"
               }
             }
           ]
@@ -2311,74 +2164,12 @@
         "bug-002-zero-modulo": {
           "predicted_bug": false,
           "matched_findings": [],
-          "unmatched_findings": [
-            {
-              "severity": "warning",
-              "category": "quality",
-              "title": "Potential ZeroDivisionError when bucket_size is zero",
-              "explanation": "The modulo operation 'value % bucket_size' will raise a ZeroDivisionError if bucket_size is zero, causing the program to crash at runtime.",
-              "recommendation": "Add a check for zero before performing the modulo, e.g.,\n```python\nif bucket_size == 0:\n    raise ValueError(\"bucket_size must be non-zero\")\nreturn value % bucket_size\n```",
-              "line": 4,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "The code tries to compute value % bucket_size even when bucket_size could be zero.",
-                "cause": "Modulo by zero is undefined and Python raises a ZeroDivisionError.",
-                "impact": "The program will crash with an exception if bucket_size is zero.",
-                "fix": "Check if bucket_size is zero and handle it, such as raising a clear error or returning a default value.",
-                "example": "```python\nif bucket_size == 0:\n    raise ValueError(\"bucket_size cannot be zero\")\n```",
-                "concept": "division by zero error handling"
-              }
-            }
-          ]
+          "unmatched_findings": []
         },
         "bug-003-eval-input": {
           "predicted_bug": false,
           "matched_findings": [],
-          "unmatched_findings": [
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing type hints",
-              "explanation": "The function `parse_expression` does not specify type annotations for its parameter or return value.",
-              "recommendation": "Add type hints, e.g., `def parse_expression(user_expression: str) -> Any:` (or a more specific return type).",
-              "line": 3,
-              "source": "ai",
-              "confidence": "medium",
-              "beginner_explanation": {
-                "problem": "The function definition lacks type annotations.",
-                "cause": "No type hints were provided for the argument or return type.",
-                "impact": "Missing hints reduce code readability and static analysis usefulness.",
-                "fix": "Add appropriate type hints to the function signature.",
-                "example": "def parse_expression(user_expression: str) -> Any:",
-                "concept": "type hinting in Python"
-              }
-            }
-          ]
-        },
-        "bug-004-exec-input": {
-          "predicted_bug": false,
-          "matched_findings": [],
-          "unmatched_findings": [
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing type hint for parameter",
-              "explanation": "The parameter `user_code` in `run_snippet` does not have a type annotation, reducing code clarity and static analysis usefulness.",
-              "recommendation": "Add a type hint, e.g., `def run_snippet(user_code: str):`.",
-              "line": 2,
-              "source": "ai",
-              "confidence": "medium",
-              "beginner_explanation": {
-                "problem": "The function parameter `user_code` lacks a type annotation.",
-                "cause": "No type hint was provided in the function definition.",
-                "impact": "Reduces readability and hampers static type checking tools.",
-                "fix": "Add a type hint to the parameter, such as `user_code: str`.",
-                "example": "def run_snippet(user_code: str):\n    exec(user_code)",
-                "concept": "Type hinting"
-              }
-            }
-          ]
+          "unmatched_findings": []
         },
         "bug-005-hardcoded-password": {
           "predicted_bug": false,
@@ -2386,243 +2177,6 @@
           "unmatched_findings": []
         },
         "bug-006-hardcoded-api-key": {
-          "predicted_bug": false,
-          "matched_findings": [],
-          "unmatched_findings": []
-        },
-        "bug-007-sql-injection": {
-          "predicted_bug": false,
-          "matched_findings": [],
-          "unmatched_findings": [
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing type hints",
-              "explanation": "The function parameters `cursor` and `user_name` and the return value have no type annotations, reducing code readability and static analysis effectiveness.",
-              "recommendation": "Add appropriate type hints, e.g., `def find_user(cursor: sqlite3.Cursor, user_name: str) -> Any:`.",
-              "line": 2,
-              "source": "ai",
-              "confidence": "medium",
-              "beginner_explanation": {
-                "problem": "The function definition does not specify expected types for its arguments or return value.",
-                "cause": "Python allows functions without type annotations.",
-                "impact": "Lack of type information can lead to misuse and makes tooling less helpful.",
-                "fix": "Add type hints to the function signature.",
-                "example": "def find_user(cursor: sqlite3.Cursor, user_name: str) -> list[dict]:",
-                "concept": "Type hinting in Python"
-              }
-            }
-          ]
-        },
-        "bug-008-shell-injection": {
-          "predicted_bug": false,
-          "matched_findings": [],
-          "unmatched_findings": []
-        },
-        "bug-009-shell-true": {
-          "predicted_bug": false,
-          "matched_findings": [],
-          "unmatched_findings": []
-        },
-        "bug-010-unsafe-pickle": {
-          "predicted_bug": false,
-          "matched_findings": [],
-          "unmatched_findings": []
-        },
-        "bug-011-unsafe-yaml": {
-          "predicted_bug": false,
-          "matched_findings": [],
-          "unmatched_findings": []
-        },
-        "bug-012-weak-password-hash": {
-          "predicted_bug": true,
-          "matched_findings": [
-            {
-              "severity": "critical",
-              "category": "security",
-              "title": "Weak MD5 hash usage",
-              "explanation": "Using hashlib.md5 to hash passwords provides a fast, insecure hash that is vulnerable to collisions and brute‑force attacks, making password storage unsafe.",
-              "recommendation": "Replace MD5 with a strong password‑hashing algorithm such as bcrypt, argon2, or at minimum SHA‑256 with a unique salt per password.",
-              "line": 5,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "The code hashes passwords with MD5.",
-                "cause": "MD5 is designed for speed, not for protecting passwords, and has known cryptographic weaknesses.",
-                "impact": "Attackers can recover or forge password hashes, compromising user accounts.",
-                "fix": "Use a dedicated password‑hashing library (e.g., bcrypt) or a stronger hash like SHA‑256 with a per‑password salt.",
-                "example": "import bcrypt\nhashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt())",
-                "concept": "cryptographic hash functions and password hashing"
-              }
-            }
-          ],
-          "unmatched_findings": [
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing type hints for function signature",
-              "explanation": "The function `password_digest` does not specify type annotations for its parameter or return value, reducing readability and static analysis benefits.",
-              "recommendation": "Add type hints, e.g., `def password_digest(password: str) -> str:`.",
-              "line": 3,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "The function definition lacks type annotations.",
-                "cause": "Python allows optional type hints, and they were omitted here.",
-                "impact": "Without hints, IDEs and type checkers cannot verify correct usage, making maintenance harder.",
-                "fix": "Add `: str` to the `password` parameter and `-> str` to the function definition.",
-                "example": "def password_digest(password: str) -> str:",
-                "concept": "Python type hinting"
-              }
-            }
-          ]
-        },
-        "bug-013-insecure-random-token": {
-          "predicted_bug": false,
-          "matched_findings": [],
-          "unmatched_findings": []
-        },
-        "bug-014-path-traversal": {
-          "predicted_bug": true,
-          "matched_findings": [
-            {
-              "severity": "critical",
-              "category": "security",
-              "title": "Path Traversal Vulnerability in `read_document`",
-              "explanation": "The `read_document` function combines `root` and `user_path` using `Path(root) / user_path`. If `user_path` contains absolute paths or `../` sequences, it can resolve to locations outside of `root`, allowing unauthorized file reads.",
-              "recommendation": "Validate that the resolved path stays within the intended root directory by checking `.resolve()` or `.relative_to()` before reading the file.",
-              "line": 5,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "Unsanitized user input is used to build a file path, allowing users to access files they shouldn't.",
-                "cause": "The code appends `user_path` directly to `root` without checking if the resulting path escapes the base directory.",
-                "impact": "An attacker could read sensitive system files or private data by passing values like `../../etc/passwd`.",
-                "fix": "Resolve the path and verify that it starts with the root directory path before opening it.",
-                "example": "base = Path(root).resolve()\ntarget = (base / user_path).resolve()\nif not target.is_relative_to(base):\n    raise ValueError('Access denied')",
-                "concept": "Path Traversal"
-              }
-            }
-          ],
-          "unmatched_findings": []
-        },
-        "bug-015-insecure-temp-file": {
-          "predicted_bug": false,
-          "matched_findings": [],
-          "unmatched_findings": []
-        },
-        "bug-016-swallowed-exception": {
-          "predicted_bug": false,
-          "matched_findings": [],
-          "unmatched_findings": []
-        },
-        "bug-017-mutable-default": {
-          "predicted_bug": false,
-          "matched_findings": [],
-          "unmatched_findings": []
-        },
-        "bug-018-missing-return": {
-          "predicted_bug": true,
-          "matched_findings": [
-            {
-              "severity": "error",
-              "category": "quality",
-              "title": "Missing return statement in 'discounted_price'",
-              "explanation": "The function `discounted_price` calculates a value but does not return it, meaning it will implicitly return None.",
-              "recommendation": "Add a return statement before the expression on line 4.",
-              "line": 4,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "The function does not return the discounted price to whoever called it.",
-                "cause": "The 'return' keyword was omitted before the calculation.",
-                "impact": "Any code calling `discounted_price()` will receive None instead of the expected number.",
-                "fix": "Prepend 'return' to the expression.",
-                "example": "return price - price * discount",
-                "concept": "Function Return Values"
-              }
-            }
-          ],
-          "unmatched_findings": []
-        },
-        "bug-019-off-by-one": {
-          "predicted_bug": true,
-          "matched_findings": [
-            {
-              "severity": "error",
-              "category": "quality",
-              "title": "Off-by-one error in range function `range(len(items) - 1)`",
-              "explanation": "The loop uses `range(len(items) - 1)`, which stops one element short of the end of the list. As a result, the last item in `items` is never processed or appended to the `processed` list.",
-              "recommendation": "Change the loop range to `range(len(items))` or simply iterate directly over the list items using `for item in items:`.",
-              "line": 5,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "The function misses the last item in the input list.",
-                "cause": "Subtracting 1 from the length of the list in the `range()` function causes the loop to finish before reaching the final element.",
-                "impact": "Data is silently dropped, leading to incorrect output when processing collections.",
-                "fix": "Iterate over the entire collection without subtracting 1, such as `for index in range(len(items)):` or `for item in items:`.",
-                "example": "for item in items:\n    processed.append(item)",
-                "concept": "Off-by-one error"
-              }
-            }
-          ],
-          "unmatched_findings": []
-        },
-        "bug-020-remove-while-iterating": {
-          "predicted_bug": true,
-          "matched_findings": [
-            {
-              "severity": "warning",
-              "category": "quality",
-              "title": "Modifying list during iteration",
-              "explanation": "Iterating over a list using a `for` loop while removing items from it using `items.remove(item)` alters the list's indices on the fly, causing subsequent elements to be skipped.",
-              "recommendation": "Iterate over a copy or use list comprehension instead, such as `items[:] = [item for item in items if item]`.",
-              "line": 5,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "Items are being removed from the list while the loop is actively reading through it.",
-                "cause": "When an item is removed, all subsequent items shift left, causing the loop to skip the next item.",
-                "impact": "Some empty items might not get removed because the loop skips over them.",
-                "fix": "Create a new list or iterate over a slice copy, or filter the list using a list comprehension.",
-                "example": "items[:] = [x for x in items if x]",
-                "concept": "mutation during iteration"
-              }
-            }
-          ],
-          "unmatched_findings": []
-        },
-        "bug-021-identity-string": {
-          "predicted_bug": false,
-          "matched_findings": [],
-          "unmatched_findings": []
-        },
-        "bug-022-float-equality": {
-          "predicted_bug": true,
-          "matched_findings": [
-            {
-              "severity": "warning",
-              "category": "quality",
-              "title": "Direct floating-point equality comparison",
-              "explanation": "Comparing floating-point numbers directly with `==` can cause unexpected results due to precision limitations in IEEE 754 floating-point representation.",
-              "recommendation": "Use `math.isclose()` to compare floating-point numbers with an appropriate tolerance instead of using `==`.",
-              "line": 4,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "Comparing decimals using '==' often fails because computers store decimals with tiny rounding errors.",
-                "cause": "Fractions like 0.1 cannot be represented precisely in binary format.",
-                "impact": "The function might return False even when the numbers appear equal.",
-                "fix": "Use math.isclose(value, 0.1) instead.",
-                "example": "import math\nmath.isclose(value, 0.1)",
-                "concept": "Floating-point precision"
-              }
-            }
-          ],
-          "unmatched_findings": []
-        },
-        "bug-023-unclosed-file": {
           "predicted_bug": false,
           "matched_findings": [],
           "unmatched_findings": []
@@ -2648,19 +2202,19 @@
             {
               "severity": "error",
               "category": "quality",
-              "title": "List Aliasing Causes Data Loss in `backup`",
-              "explanation": "In `clear_and_restore`, `backup = items` creates a reference (alias) to the original list instead of copying its contents. Calling `items.clear()` modifies the underlying list in place, which also empties `backup`, rendering the return value useless for restoration.",
-              "recommendation": "Create a shallow copy of the list using `backup = list(items)` or `backup = items[:]` before clearing.",
+              "title": "List aliasing causes unintended mutation in `clear_and_restore`",
+              "explanation": "In `clear_and_restore`, `backup = items` assigns a reference to the same list object rather than creating a new list. Consequently, calling `items.clear()` clears the list referenced by both `items` and `backup`, resulting in an empty list being returned.",
+              "recommendation": "Create a shallow copy of the list using `backup = list(items)` or `backup = items[:]` before calling `items.clear()`.",
               "line": 4,
               "source": "ai",
               "confidence": "high",
               "beginner_explanation": {
                 "problem": "The backup list becomes empty when the original list is cleared.",
-                "cause": "Assigning a list with `backup = items` only points to the same list in memory rather than duplicating it.",
-                "impact": "You lose your data and cannot restore the items.",
-                "fix": "Copy the list using `backup = list(items)` instead.",
+                "cause": "In Python, assigning a list variable to another variable (backup = items) makes both variables point to the exact same list in memory rather than making a separate copy.",
+                "impact": "You lose the data you intended to back up because clearing one variable clears the other.",
+                "fix": "Create a copy of the list using list() or slicing like backup = list(items).",
                 "example": "backup = list(items)",
-                "concept": "Reference vs Copy"
+                "concept": "Aliasing and References"
               }
             }
           ],
@@ -2677,17 +2231,17 @@
             {
               "severity": "critical",
               "category": "quality",
-              "title": "Infinite recursion in `count_down` due to missing base case",
-              "explanation": "The function `count_down` calls itself recursively without checking for a termination condition, which will cause a maximum recursion depth exceeded error at runtime.",
-              "recommendation": "Add a base case to stop recursion, for example: if number <= 0: return 0",
+              "title": "Infinite recursion in `count_down` without base case",
+              "explanation": "The function `count_down` calls itself recursively with `count_down(number - 1)` without any conditional check to stop the recursion. This will cause a RecursionError at runtime.",
+              "recommendation": "Add a base case to terminate the recursion, for example:\n```python\ndef count_down(number):\n    if number <= 0:\n        return\n    return count_down(number - 1)\n```",
               "line": 4,
               "source": "ai",
               "confidence": "high",
               "beginner_explanation": {
-                "problem": "The function calls itself forever without stopping.",
-                "cause": "There is no conditional statement (like an 'if') to stop the recursive calls.",
-                "impact": "The program will crash with a RecursionError.",
-                "fix": "Add a check to return when a certain condition is met.",
+                "problem": "The function calls itself over and over again forever.",
+                "cause": "There is no condition (base case) to tell the function when to stop calling itself.",
+                "impact": "The program will crash with a RecursionError when it runs out of memory.",
+                "fix": "Add an 'if' statement to check when the function should stop and return.",
                 "example": "if number <= 0: return",
                 "concept": "Recursion"
               }
@@ -2706,28 +2260,9 @@
           "unmatched_findings": []
         },
         "clean-002-safe-modulo": {
-          "predicted_bug": true,
+          "predicted_bug": false,
           "matched_findings": [],
-          "unmatched_findings": [
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing type hints",
-              "explanation": "Adding type hints to the `bucket` function parameters and return value improves code readability and tooling support.",
-              "recommendation": "Add type annotations such as `def bucket(value: int, bucket_size: int) -> int:`.",
-              "line": 2,
-              "source": "ai",
-              "confidence": "low",
-              "beginner_explanation": {
-                "problem": "The function does not specify the types of its inputs and outputs.",
-                "cause": "Python is dynamically typed, so type hints are optional.",
-                "impact": "Other developers or tools have to guess what data types are expected.",
-                "fix": "Add type hints to the function signature.",
-                "example": "def bucket(value: int, bucket_size: int) -> int:",
-                "concept": "Type hinting"
-              }
-            }
-          ]
+          "unmatched_findings": []
         },
         "clean-003-literal-expression-parser": {
           "predicted_bug": false,
@@ -2739,17 +2274,7 @@
           "matched_findings": [],
           "unmatched_findings": []
         },
-        "clean-005-configured-password": {
-          "predicted_bug": false,
-          "matched_findings": [],
-          "unmatched_findings": []
-        },
         "clean-006-configured-api-key": {
-          "predicted_bug": false,
-          "matched_findings": [],
-          "unmatched_findings": []
-        },
-        "clean-007-parameterized-query": {
           "predicted_bug": false,
           "matched_findings": [],
           "unmatched_findings": []
@@ -2764,7 +2289,65 @@
           "matched_findings": [],
           "unmatched_findings": []
         },
+        "clean-010-json-deserialization": {
+          "predicted_bug": false,
+          "matched_findings": [],
+          "unmatched_findings": []
+        },
+        "clean-011-safe-yaml-loader": {
+          "predicted_bug": false,
+          "matched_findings": [],
+          "unmatched_findings": []
+        },
         "clean-012-password-hash-interface": {
+          "predicted_bug": true,
+          "matched_findings": [],
+          "unmatched_findings": [
+            {
+              "severity": "info",
+              "category": "style",
+              "title": "Missing type hints for `password_digest`",
+              "explanation": "Adding type hints to `password` and `password_hasher` improves code clarity and IDE support.",
+              "recommendation": "Add type annotations to the function parameters and return type.",
+              "line": 2,
+              "source": "ai",
+              "confidence": "high",
+              "beginner_explanation": {
+                "problem": "The function parameters do not declare their expected data types.",
+                "cause": "Type hints were omitted in the function signature.",
+                "impact": "It is slightly harder for other developers and tools to know what types are expected.",
+                "fix": "Add type hints like `def password_digest(password: str, password_hasher: Any) -> str:`",
+                "example": "def password_digest(password: str, password_hasher) -> str:",
+                "concept": "Type Hinting"
+              }
+            }
+          ]
+        },
+        "clean-013-cryptographic-token": {
+          "predicted_bug": true,
+          "matched_findings": [],
+          "unmatched_findings": [
+            {
+              "severity": "info",
+              "category": "style",
+              "title": "Missing type annotations",
+              "explanation": "The function `make_reset_token` lacks a return type hint.",
+              "recommendation": "Add a return type hint, e.g., `def make_reset_token() -> str:`.",
+              "line": 3,
+              "source": "ai",
+              "confidence": "low",
+              "beginner_explanation": {
+                "problem": "The function does not specify what type of data it returns.",
+                "cause": "Type hints were omitted from the function signature.",
+                "impact": "It makes it slightly harder for other developers and IDEs to understand what the function outputs without reading its body.",
+                "fix": "Add `-> str` to the end of the function definition.",
+                "example": "def make_reset_token() -> str:",
+                "concept": "Type Hinting"
+              }
+            }
+          ]
+        },
+        "clean-014-contained-path": {
           "predicted_bug": false,
           "matched_findings": [],
           "unmatched_findings": []
@@ -2785,9 +2368,28 @@
           "unmatched_findings": []
         },
         "clean-018-returned-discount": {
-          "predicted_bug": false,
+          "predicted_bug": true,
           "matched_findings": [],
-          "unmatched_findings": []
+          "unmatched_findings": [
+            {
+              "severity": "info",
+              "category": "style",
+              "title": "Missing Type Hints",
+              "explanation": "The function 'discounted_price' lacks type hints for its parameters and return value.",
+              "recommendation": "Add type hints to improve code readability and maintainability, such as def discounted_price(price: float, discount: float) -> float:",
+              "line": 2,
+              "source": "ai",
+              "confidence": "low",
+              "beginner_explanation": {
+                "problem": "The function does not specify what types of data it expects or returns.",
+                "cause": "Type hints are optional in Python.",
+                "impact": "It can be slightly harder for other developers to know what arguments to pass without reading the code inside.",
+                "fix": "Add type hints like ': float' to parameters and '-> float' to the function signature.",
+                "example": "def discounted_price(price: float, discount: float) -> float:",
+                "concept": "Type Hinting"
+              }
+            }
+          ]
         },
         "clean-019-full-iteration": {
           "predicted_bug": false,
@@ -2800,9 +2402,28 @@
           "unmatched_findings": []
         },
         "clean-021-value-string-comparison": {
-          "predicted_bug": false,
+          "predicted_bug": true,
           "matched_findings": [],
-          "unmatched_findings": []
+          "unmatched_findings": [
+            {
+              "severity": "info",
+              "category": "style",
+              "title": "Missing type hints",
+              "explanation": "Adding type hints to `is_ready` would improve code clarity and IDE support.",
+              "recommendation": "Add type annotations such as `def is_ready(state: str) -> bool:`.",
+              "line": 2,
+              "source": "ai",
+              "confidence": "low",
+              "beginner_explanation": {
+                "problem": "The function does not specify the types of its parameters or return value.",
+                "cause": "Python is dynamically typed, so type hints are optional.",
+                "impact": "It is slightly harder for other developers or tools to know what type of argument `state` expects.",
+                "fix": "Add type hints to the function signature.",
+                "example": "def is_ready(state: str) -> bool:",
+                "concept": "Type Hinting"
+              }
+            }
+          ]
         },
         "clean-022-tolerant-float-check": {
           "predicted_bug": false,
@@ -2810,9 +2431,28 @@
           "unmatched_findings": []
         },
         "clean-023-managed-file": {
-          "predicted_bug": false,
+          "predicted_bug": true,
           "matched_findings": [],
-          "unmatched_findings": []
+          "unmatched_findings": [
+            {
+              "severity": "info",
+              "category": "style",
+              "title": "Missing type hints",
+              "explanation": "Adding type hints to the function parameters and return value improves code readability and maintainability.",
+              "recommendation": "Add type annotations such as `path: str -> str` to `read_first_line`.",
+              "line": 2,
+              "source": "ai",
+              "confidence": "high",
+              "beginner_explanation": {
+                "problem": "The function does not specify the expected data types for its inputs and outputs.",
+                "cause": "Python is dynamically typed, so type hints are optional.",
+                "impact": "Other developers or tools have to guess what type of argument `path` should be.",
+                "fix": "Add type hints to function signatures.",
+                "example": "def read_first_line(path: str) -> str:",
+                "concept": "Type Hinting"
+              }
+            }
+          ]
         },
         "clean-024-request-timeout": {
           "predicted_bug": false,
@@ -2840,9 +2480,28 @@
           "unmatched_findings": []
         },
         "clean-029-terminating-recursion": {
-          "predicted_bug": false,
+          "predicted_bug": true,
           "matched_findings": [],
-          "unmatched_findings": []
+          "unmatched_findings": [
+            {
+              "severity": "info",
+              "category": "style",
+              "title": "Missing type hints",
+              "explanation": "The function `count_down` lacks type hints for its parameter and return value.",
+              "recommendation": "Add type hints to improve code readability and maintainability, such as def count_down(number: int) -> int:",
+              "line": 2,
+              "source": "ai",
+              "confidence": "high",
+              "beginner_explanation": {
+                "problem": "The function does not specify what data type the input `number` should be or what type it will return.",
+                "cause": "Python is dynamically typed, so type hints are optional.",
+                "impact": "Other developers or tools won't know the expected types without reading the function body.",
+                "fix": "Add type annotations like `number: int` and `-> int`.",
+                "example": "def count_down(number: int) -> int:",
+                "concept": "Type Hinting"
+              }
+            }
+          ]
         },
         "clean-030-checked-index": {
           "predicted_bug": false,
@@ -2852,16 +2511,16 @@
       }
     },
     "ai_availability": {
-      "available": 56,
-      "unavailable": 4,
+      "available": 40,
+      "unavailable": 20,
       "not_run": 0,
       "unavailable_is_not_ai_success": true
     },
     "ai_line_reference_audit": {
       "status": "measured",
-      "denominator_ai_findings_returned": 16,
-      "returned_findings": 16,
-      "valid_existing_nonblank_lines": 16,
+      "denominator_ai_findings_returned": 9,
+      "returned_findings": 9,
+      "valid_existing_nonblank_lines": 9,
       "valid_line_rate": 1.0,
       "invalid_line_values": 0,
       "out_of_range_lines": 0,
@@ -2880,84 +2539,48 @@
       "fallback_reason": null,
       "failure_category": null,
       "static_finding_count": 0,
-      "ai_finding_count": 2,
-      "ai_valid_finding_count": 2,
+      "ai_finding_count": 1,
+      "ai_valid_finding_count": 1,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [],
         "ai_only": [
           {
-            "severity": "error",
+            "severity": "warning",
             "category": "quality",
-            "title": "Potential ZeroDivisionError in `average` when input is empty",
-            "explanation": "Dividing by `len(values)` without checking for an empty list can cause a runtime ZeroDivisionError.",
-            "recommendation": "Add a check for an empty list before division, e.g., `if not values: return 0` or raise a ValueError.",
+            "title": "Potential ZeroDivisionError in `average`",
+            "explanation": "The function `average` calculates `sum(values) / len(values)`. If `values` is an empty list, `len(values)` is 0, resulting in a runtime ZeroDivisionError.",
+            "recommendation": "Add a check for an empty list or return a default value (such as 0) when `values` is empty.\n\n```python\ndef average(values):\n    if not values:\n        return 0\n    return sum(values) / len(values)\n```",
             "line": 4,
             "source": "ai",
             "confidence": "high",
             "beginner_explanation": {
-              "problem": "The function divides by the length of the list without checking if the list is empty.",
-              "cause": "When `values` is empty, `len(values)` is 0, causing division by zero.",
-              "impact": "Raises a `ZeroDivisionError` at runtime, crashing the program.",
-              "fix": "Check that the list is not empty before dividing, or handle the empty case explicitly.",
-              "example": "def average(values):\n    if not values:\n        return 0\n    return sum(values) / len(values)",
-              "concept": "Error handling / defensive programming"
-            }
-          },
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing type hints for function `average`",
-            "explanation": "The function `average` does not specify type annotations for its parameter or return value, reducing readability and static analysis support.",
-            "recommendation": "Add appropriate type hints, e.g., `def average(values: List[float]) -> float:`.",
-            "line": 2,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "The function `average` has no type annotations for its parameters or return value.",
-              "cause": "Python does not enforce types, and the code lacks explicit hints.",
-              "impact": "Reduces code readability and makes static analysis harder.",
-              "fix": "Add type hints, e.g., `def average(values: List[float]) -> float:`.",
-              "example": "from typing import List\n\ndef average(values: List[float]) -> float:\n    if not values:\n        return 0.0\n    return sum(values) / len(values)",
-              "concept": "Type hinting"
+              "problem": "Dividing by zero causes your program to crash.",
+              "cause": "When the input list is empty, its length is zero, and dividing any number by zero is mathematically undefined.",
+              "impact": "Your application will crash with a ZeroDivisionError when processing empty data collections.",
+              "fix": "Check if the list is empty before performing the division.",
+              "example": "if not values: return 0",
+              "concept": "Zero Division Error"
             }
           }
         ],
         "ai_plus_static": [
           {
-            "severity": "error",
+            "severity": "warning",
             "category": "quality",
-            "title": "Potential ZeroDivisionError in `average` when input is empty",
-            "explanation": "Dividing by `len(values)` without checking for an empty list can cause a runtime ZeroDivisionError.",
-            "recommendation": "Add a check for an empty list before division, e.g., `if not values: return 0` or raise a ValueError.",
+            "title": "Potential ZeroDivisionError in `average`",
+            "explanation": "The function `average` calculates `sum(values) / len(values)`. If `values` is an empty list, `len(values)` is 0, resulting in a runtime ZeroDivisionError.",
+            "recommendation": "Add a check for an empty list or return a default value (such as 0) when `values` is empty.\n\n```python\ndef average(values):\n    if not values:\n        return 0\n    return sum(values) / len(values)\n```",
             "line": 4,
             "source": "ai",
             "confidence": "high",
             "beginner_explanation": {
-              "problem": "The function divides by the length of the list without checking if the list is empty.",
-              "cause": "When `values` is empty, `len(values)` is 0, causing division by zero.",
-              "impact": "Raises a `ZeroDivisionError` at runtime, crashing the program.",
-              "fix": "Check that the list is not empty before dividing, or handle the empty case explicitly.",
-              "example": "def average(values):\n    if not values:\n        return 0\n    return sum(values) / len(values)",
-              "concept": "Error handling / defensive programming"
-            }
-          },
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing type hints for function `average`",
-            "explanation": "The function `average` does not specify type annotations for its parameter or return value, reducing readability and static analysis support.",
-            "recommendation": "Add appropriate type hints, e.g., `def average(values: List[float]) -> float:`.",
-            "line": 2,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "The function `average` has no type annotations for its parameters or return value.",
-              "cause": "Python does not enforce types, and the code lacks explicit hints.",
-              "impact": "Reduces code readability and makes static analysis harder.",
-              "fix": "Add type hints, e.g., `def average(values: List[float]) -> float:`.",
-              "example": "from typing import List\n\ndef average(values: List[float]) -> float:\n    if not values:\n        return 0.0\n    return sum(values) / len(values)",
-              "concept": "Type hinting"
+              "problem": "Dividing by zero causes your program to crash.",
+              "cause": "When the input list is empty, its length is zero, and dividing any number by zero is mathematically undefined.",
+              "impact": "Your application will crash with a ZeroDivisionError when processing empty data collections.",
+              "fix": "Check if the list is empty before performing the division.",
+              "example": "if not values: return 0",
+              "concept": "Zero Division Error"
             }
           }
         ]
@@ -2973,51 +2596,13 @@
       "fallback_reason": null,
       "failure_category": null,
       "static_finding_count": 0,
-      "ai_finding_count": 1,
-      "ai_valid_finding_count": 1,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [],
-        "ai_only": [
-          {
-            "severity": "warning",
-            "category": "quality",
-            "title": "Potential ZeroDivisionError when bucket_size is zero",
-            "explanation": "The modulo operation 'value % bucket_size' will raise a ZeroDivisionError if bucket_size is zero, causing the program to crash at runtime.",
-            "recommendation": "Add a check for zero before performing the modulo, e.g.,\n```python\nif bucket_size == 0:\n    raise ValueError(\"bucket_size must be non-zero\")\nreturn value % bucket_size\n```",
-            "line": 4,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "The code tries to compute value % bucket_size even when bucket_size could be zero.",
-              "cause": "Modulo by zero is undefined and Python raises a ZeroDivisionError.",
-              "impact": "The program will crash with an exception if bucket_size is zero.",
-              "fix": "Check if bucket_size is zero and handle it, such as raising a clear error or returning a default value.",
-              "example": "```python\nif bucket_size == 0:\n    raise ValueError(\"bucket_size cannot be zero\")\n```",
-              "concept": "division by zero error handling"
-            }
-          }
-        ],
-        "ai_plus_static": [
-          {
-            "severity": "warning",
-            "category": "quality",
-            "title": "Potential ZeroDivisionError when bucket_size is zero",
-            "explanation": "The modulo operation 'value % bucket_size' will raise a ZeroDivisionError if bucket_size is zero, causing the program to crash at runtime.",
-            "recommendation": "Add a check for zero before performing the modulo, e.g.,\n```python\nif bucket_size == 0:\n    raise ValueError(\"bucket_size must be non-zero\")\nreturn value % bucket_size\n```",
-            "line": 4,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "The code tries to compute value % bucket_size even when bucket_size could be zero.",
-              "cause": "Modulo by zero is undefined and Python raises a ZeroDivisionError.",
-              "impact": "The program will crash with an exception if bucket_size is zero.",
-              "fix": "Check if bucket_size is zero and handle it, such as raising a clear error or returning a default value.",
-              "example": "```python\nif bucket_size == 0:\n    raise ValueError(\"bucket_size cannot be zero\")\n```",
-              "concept": "division by zero error handling"
-            }
-          }
-        ]
+        "ai_only": [],
+        "ai_plus_static": []
       }
     },
     {
@@ -3030,8 +2615,8 @@
       "fallback_reason": null,
       "failure_category": null,
       "static_finding_count": 3,
-      "ai_finding_count": 1,
-      "ai_valid_finding_count": 1,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [
@@ -3075,26 +2660,7 @@
             "standard_name": ""
           }
         ],
-        "ai_only": [
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing type hints",
-            "explanation": "The function `parse_expression` does not specify type annotations for its parameter or return value.",
-            "recommendation": "Add type hints, e.g., `def parse_expression(user_expression: str) -> Any:` (or a more specific return type).",
-            "line": 3,
-            "source": "ai",
-            "confidence": "medium",
-            "beginner_explanation": {
-              "problem": "The function definition lacks type annotations.",
-              "cause": "No type hints were provided for the argument or return type.",
-              "impact": "Missing hints reduce code readability and static analysis usefulness.",
-              "fix": "Add appropriate type hints to the function signature.",
-              "example": "def parse_expression(user_expression: str) -> Any:",
-              "concept": "type hinting in Python"
-            }
-          }
-        ],
+        "ai_only": [],
         "ai_plus_static": [
           {
             "category": "security",
@@ -3134,24 +2700,6 @@
             "team_standard": false,
             "standard_id": "",
             "standard_name": ""
-          },
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing type hints",
-            "explanation": "The function `parse_expression` does not specify type annotations for its parameter or return value.",
-            "recommendation": "Add type hints, e.g., `def parse_expression(user_expression: str) -> Any:` (or a more specific return type).",
-            "line": 3,
-            "source": "ai",
-            "confidence": "medium",
-            "beginner_explanation": {
-              "problem": "The function definition lacks type annotations.",
-              "cause": "No type hints were provided for the argument or return type.",
-              "impact": "Missing hints reduce code readability and static analysis usefulness.",
-              "fix": "Add appropriate type hints to the function signature.",
-              "example": "def parse_expression(user_expression: str) -> Any:",
-              "concept": "type hinting in Python"
-            }
           }
         ]
       }
@@ -3162,12 +2710,12 @@
       "bug_category": "security",
       "ground_truth": "Calling exec on untrusted input allows arbitrary Python code execution.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 2,
-      "ai_finding_count": 1,
-      "ai_valid_finding_count": 1,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [
@@ -3198,26 +2746,7 @@
             "standard_name": ""
           }
         ],
-        "ai_only": [
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing type hint for parameter",
-            "explanation": "The parameter `user_code` in `run_snippet` does not have a type annotation, reducing code clarity and static analysis usefulness.",
-            "recommendation": "Add a type hint, e.g., `def run_snippet(user_code: str):`.",
-            "line": 2,
-            "source": "ai",
-            "confidence": "medium",
-            "beginner_explanation": {
-              "problem": "The function parameter `user_code` lacks a type annotation.",
-              "cause": "No type hint was provided in the function definition.",
-              "impact": "Reduces readability and hampers static type checking tools.",
-              "fix": "Add a type hint to the parameter, such as `user_code: str`.",
-              "example": "def run_snippet(user_code: str):\n    exec(user_code)",
-              "concept": "Type hinting"
-            }
-          }
-        ],
+        "ai_only": [],
         "ai_plus_static": [
           {
             "category": "security",
@@ -3244,24 +2773,6 @@
             "team_standard": false,
             "standard_id": "",
             "standard_name": ""
-          },
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing type hint for parameter",
-            "explanation": "The parameter `user_code` in `run_snippet` does not have a type annotation, reducing code clarity and static analysis usefulness.",
-            "recommendation": "Add a type hint, e.g., `def run_snippet(user_code: str):`.",
-            "line": 2,
-            "source": "ai",
-            "confidence": "medium",
-            "beginner_explanation": {
-              "problem": "The function parameter `user_code` lacks a type annotation.",
-              "cause": "No type hint was provided in the function definition.",
-              "impact": "Reduces readability and hampers static type checking tools.",
-              "fix": "Add a type hint to the parameter, such as `user_code: str`.",
-              "example": "def run_snippet(user_code: str):\n    exec(user_code)",
-              "concept": "Type hinting"
-            }
           }
         ]
       }
@@ -3392,12 +2903,12 @@
       "bug_category": "security",
       "ground_truth": "User input is interpolated into SQL text, allowing an attacker to alter the query.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 1,
-      "ai_finding_count": 1,
-      "ai_valid_finding_count": 1,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [
@@ -3415,26 +2926,7 @@
             "standard_name": ""
           }
         ],
-        "ai_only": [
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing type hints",
-            "explanation": "The function parameters `cursor` and `user_name` and the return value have no type annotations, reducing code readability and static analysis effectiveness.",
-            "recommendation": "Add appropriate type hints, e.g., `def find_user(cursor: sqlite3.Cursor, user_name: str) -> Any:`.",
-            "line": 2,
-            "source": "ai",
-            "confidence": "medium",
-            "beginner_explanation": {
-              "problem": "The function definition does not specify expected types for its arguments or return value.",
-              "cause": "Python allows functions without type annotations.",
-              "impact": "Lack of type information can lead to misuse and makes tooling less helpful.",
-              "fix": "Add type hints to the function signature.",
-              "example": "def find_user(cursor: sqlite3.Cursor, user_name: str) -> list[dict]:",
-              "concept": "Type hinting in Python"
-            }
-          }
-        ],
+        "ai_only": [],
         "ai_plus_static": [
           {
             "category": "security",
@@ -3448,24 +2940,6 @@
             "team_standard": false,
             "standard_id": "",
             "standard_name": ""
-          },
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing type hints",
-            "explanation": "The function parameters `cursor` and `user_name` and the return value have no type annotations, reducing code readability and static analysis effectiveness.",
-            "recommendation": "Add appropriate type hints, e.g., `def find_user(cursor: sqlite3.Cursor, user_name: str) -> Any:`.",
-            "line": 2,
-            "source": "ai",
-            "confidence": "medium",
-            "beginner_explanation": {
-              "problem": "The function definition does not specify expected types for its arguments or return value.",
-              "cause": "Python allows functions without type annotations.",
-              "impact": "Lack of type information can lead to misuse and makes tooling less helpful.",
-              "fix": "Add type hints to the function signature.",
-              "example": "def find_user(cursor: sqlite3.Cursor, user_name: str) -> list[dict]:",
-              "concept": "Type hinting in Python"
-            }
           }
         ]
       }
@@ -3476,9 +2950,9 @@
       "bug_category": "security",
       "ground_truth": "Untrusted input is passed to a shell command string, enabling command injection.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 1,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -3523,9 +2997,9 @@
       "bug_category": "security",
       "ground_truth": "A command containing untrusted input is executed with shell=True, enabling shell metacharacter injection.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 3,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -3622,9 +3096,9 @@
       "bug_category": "security",
       "ground_truth": "Deserializing untrusted bytes with pickle can execute attacker-controlled code.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 2,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -3695,9 +3169,9 @@
       "bug_category": "security",
       "ground_truth": "Using the unsafe YAML loader on untrusted data can construct arbitrary Python objects.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 2,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -3768,12 +3242,12 @@
       "bug_category": "security",
       "ground_truth": "MD5 is a fast, unsuitable password hash and does not provide password-specific work-factor protection.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 1,
-      "ai_finding_count": 2,
-      "ai_valid_finding_count": 2,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [
@@ -3791,44 +3265,7 @@
             "standard_name": ""
           }
         ],
-        "ai_only": [
-          {
-            "severity": "critical",
-            "category": "security",
-            "title": "Weak MD5 hash usage",
-            "explanation": "Using hashlib.md5 to hash passwords provides a fast, insecure hash that is vulnerable to collisions and brute‑force attacks, making password storage unsafe.",
-            "recommendation": "Replace MD5 with a strong password‑hashing algorithm such as bcrypt, argon2, or at minimum SHA‑256 with a unique salt per password.",
-            "line": 5,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "The code hashes passwords with MD5.",
-              "cause": "MD5 is designed for speed, not for protecting passwords, and has known cryptographic weaknesses.",
-              "impact": "Attackers can recover or forge password hashes, compromising user accounts.",
-              "fix": "Use a dedicated password‑hashing library (e.g., bcrypt) or a stronger hash like SHA‑256 with a per‑password salt.",
-              "example": "import bcrypt\nhashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt())",
-              "concept": "cryptographic hash functions and password hashing"
-            }
-          },
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing type hints for function signature",
-            "explanation": "The function `password_digest` does not specify type annotations for its parameter or return value, reducing readability and static analysis benefits.",
-            "recommendation": "Add type hints, e.g., `def password_digest(password: str) -> str:`.",
-            "line": 3,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "The function definition lacks type annotations.",
-              "cause": "Python allows optional type hints, and they were omitted here.",
-              "impact": "Without hints, IDEs and type checkers cannot verify correct usage, making maintenance harder.",
-              "fix": "Add `: str` to the `password` parameter and `-> str` to the function definition.",
-              "example": "def password_digest(password: str) -> str:",
-              "concept": "Python type hinting"
-            }
-          }
-        ],
+        "ai_only": [],
         "ai_plus_static": [
           {
             "category": "security",
@@ -3842,42 +3279,6 @@
             "team_standard": false,
             "standard_id": "",
             "standard_name": ""
-          },
-          {
-            "severity": "critical",
-            "category": "security",
-            "title": "Weak MD5 hash usage",
-            "explanation": "Using hashlib.md5 to hash passwords provides a fast, insecure hash that is vulnerable to collisions and brute‑force attacks, making password storage unsafe.",
-            "recommendation": "Replace MD5 with a strong password‑hashing algorithm such as bcrypt, argon2, or at minimum SHA‑256 with a unique salt per password.",
-            "line": 5,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "The code hashes passwords with MD5.",
-              "cause": "MD5 is designed for speed, not for protecting passwords, and has known cryptographic weaknesses.",
-              "impact": "Attackers can recover or forge password hashes, compromising user accounts.",
-              "fix": "Use a dedicated password‑hashing library (e.g., bcrypt) or a stronger hash like SHA‑256 with a per‑password salt.",
-              "example": "import bcrypt\nhashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt())",
-              "concept": "cryptographic hash functions and password hashing"
-            }
-          },
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing type hints for function signature",
-            "explanation": "The function `password_digest` does not specify type annotations for its parameter or return value, reducing readability and static analysis benefits.",
-            "recommendation": "Add type hints, e.g., `def password_digest(password: str) -> str:`.",
-            "line": 3,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "The function definition lacks type annotations.",
-              "cause": "Python allows optional type hints, and they were omitted here.",
-              "impact": "Without hints, IDEs and type checkers cannot verify correct usage, making maintenance harder.",
-              "fix": "Add `: str` to the `password` parameter and `-> str` to the function definition.",
-              "example": "def password_digest(password: str) -> str:",
-              "concept": "Python type hinting"
-            }
           }
         ]
       }
@@ -3888,9 +3289,9 @@
       "bug_category": "security",
       "ground_truth": "The predictable random module is used to generate a security token.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 1,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -3935,55 +3336,17 @@
       "bug_category": "security",
       "ground_truth": "A user-controlled path is joined to a storage directory and opened without traversal validation.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 0,
-      "ai_finding_count": 1,
-      "ai_valid_finding_count": 1,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [],
-        "ai_only": [
-          {
-            "severity": "critical",
-            "category": "security",
-            "title": "Path Traversal Vulnerability in `read_document`",
-            "explanation": "The `read_document` function combines `root` and `user_path` using `Path(root) / user_path`. If `user_path` contains absolute paths or `../` sequences, it can resolve to locations outside of `root`, allowing unauthorized file reads.",
-            "recommendation": "Validate that the resolved path stays within the intended root directory by checking `.resolve()` or `.relative_to()` before reading the file.",
-            "line": 5,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "Unsanitized user input is used to build a file path, allowing users to access files they shouldn't.",
-              "cause": "The code appends `user_path` directly to `root` without checking if the resulting path escapes the base directory.",
-              "impact": "An attacker could read sensitive system files or private data by passing values like `../../etc/passwd`.",
-              "fix": "Resolve the path and verify that it starts with the root directory path before opening it.",
-              "example": "base = Path(root).resolve()\ntarget = (base / user_path).resolve()\nif not target.is_relative_to(base):\n    raise ValueError('Access denied')",
-              "concept": "Path Traversal"
-            }
-          }
-        ],
-        "ai_plus_static": [
-          {
-            "severity": "critical",
-            "category": "security",
-            "title": "Path Traversal Vulnerability in `read_document`",
-            "explanation": "The `read_document` function combines `root` and `user_path` using `Path(root) / user_path`. If `user_path` contains absolute paths or `../` sequences, it can resolve to locations outside of `root`, allowing unauthorized file reads.",
-            "recommendation": "Validate that the resolved path stays within the intended root directory by checking `.resolve()` or `.relative_to()` before reading the file.",
-            "line": 5,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "Unsanitized user input is used to build a file path, allowing users to access files they shouldn't.",
-              "cause": "The code appends `user_path` directly to `root` without checking if the resulting path escapes the base directory.",
-              "impact": "An attacker could read sensitive system files or private data by passing values like `../../etc/passwd`.",
-              "fix": "Resolve the path and verify that it starts with the root directory path before opening it.",
-              "example": "base = Path(root).resolve()\ntarget = (base / user_path).resolve()\nif not target.is_relative_to(base):\n    raise ValueError('Access denied')",
-              "concept": "Path Traversal"
-            }
-          }
-        ]
+        "ai_only": [],
+        "ai_plus_static": []
       }
     },
     {
@@ -3992,9 +3355,9 @@
       "bug_category": "security",
       "ground_truth": "A predictable temporary filename is opened directly, permitting races and possible file clobbering.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 3,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -4091,9 +3454,9 @@
       "bug_category": "correctness",
       "ground_truth": "The broad exception handler silently discards failures, making the operation appear successful and hiding errors.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 2,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -4164,9 +3527,9 @@
       "bug_category": "correctness",
       "ground_truth": "The default list is shared between calls, so values from earlier invocations leak into later results.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 2,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -4237,12 +3600,12 @@
       "bug_category": "correctness",
       "ground_truth": "The function calculates a discounted price but discards it because the result is not returned.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 1,
-      "ai_finding_count": 1,
-      "ai_valid_finding_count": 1,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [
@@ -4260,26 +3623,7 @@
             "standard_name": ""
           }
         ],
-        "ai_only": [
-          {
-            "severity": "error",
-            "category": "quality",
-            "title": "Missing return statement in 'discounted_price'",
-            "explanation": "The function `discounted_price` calculates a value but does not return it, meaning it will implicitly return None.",
-            "recommendation": "Add a return statement before the expression on line 4.",
-            "line": 4,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "The function does not return the discounted price to whoever called it.",
-              "cause": "The 'return' keyword was omitted before the calculation.",
-              "impact": "Any code calling `discounted_price()` will receive None instead of the expected number.",
-              "fix": "Prepend 'return' to the expression.",
-              "example": "return price - price * discount",
-              "concept": "Function Return Values"
-            }
-          }
-        ],
+        "ai_only": [],
         "ai_plus_static": [
           {
             "category": "quality",
@@ -4293,24 +3637,6 @@
             "team_standard": false,
             "standard_id": "",
             "standard_name": ""
-          },
-          {
-            "severity": "error",
-            "category": "quality",
-            "title": "Missing return statement in 'discounted_price'",
-            "explanation": "The function `discounted_price` calculates a value but does not return it, meaning it will implicitly return None.",
-            "recommendation": "Add a return statement before the expression on line 4.",
-            "line": 4,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "The function does not return the discounted price to whoever called it.",
-              "cause": "The 'return' keyword was omitted before the calculation.",
-              "impact": "Any code calling `discounted_price()` will receive None instead of the expected number.",
-              "fix": "Prepend 'return' to the expression.",
-              "example": "return price - price * discount",
-              "concept": "Function Return Values"
-            }
           }
         ]
       }
@@ -4321,55 +3647,17 @@
       "bug_category": "correctness",
       "ground_truth": "Subtracting one from the range stop value skips the final element.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 0,
-      "ai_finding_count": 1,
-      "ai_valid_finding_count": 1,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [],
-        "ai_only": [
-          {
-            "severity": "error",
-            "category": "quality",
-            "title": "Off-by-one error in range function `range(len(items) - 1)`",
-            "explanation": "The loop uses `range(len(items) - 1)`, which stops one element short of the end of the list. As a result, the last item in `items` is never processed or appended to the `processed` list.",
-            "recommendation": "Change the loop range to `range(len(items))` or simply iterate directly over the list items using `for item in items:`.",
-            "line": 5,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "The function misses the last item in the input list.",
-              "cause": "Subtracting 1 from the length of the list in the `range()` function causes the loop to finish before reaching the final element.",
-              "impact": "Data is silently dropped, leading to incorrect output when processing collections.",
-              "fix": "Iterate over the entire collection without subtracting 1, such as `for index in range(len(items)):` or `for item in items:`.",
-              "example": "for item in items:\n    processed.append(item)",
-              "concept": "Off-by-one error"
-            }
-          }
-        ],
-        "ai_plus_static": [
-          {
-            "severity": "error",
-            "category": "quality",
-            "title": "Off-by-one error in range function `range(len(items) - 1)`",
-            "explanation": "The loop uses `range(len(items) - 1)`, which stops one element short of the end of the list. As a result, the last item in `items` is never processed or appended to the `processed` list.",
-            "recommendation": "Change the loop range to `range(len(items))` or simply iterate directly over the list items using `for item in items:`.",
-            "line": 5,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "The function misses the last item in the input list.",
-              "cause": "Subtracting 1 from the length of the list in the `range()` function causes the loop to finish before reaching the final element.",
-              "impact": "Data is silently dropped, leading to incorrect output when processing collections.",
-              "fix": "Iterate over the entire collection without subtracting 1, such as `for index in range(len(items)):` or `for item in items:`.",
-              "example": "for item in items:\n    processed.append(item)",
-              "concept": "Off-by-one error"
-            }
-          }
-        ]
+        "ai_only": [],
+        "ai_plus_static": []
       }
     },
     {
@@ -4378,55 +3666,17 @@
       "bug_category": "correctness",
       "ground_truth": "Removing elements from a list while iterating over it can skip adjacent matching elements.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 0,
-      "ai_finding_count": 1,
-      "ai_valid_finding_count": 1,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [],
-        "ai_only": [
-          {
-            "severity": "warning",
-            "category": "quality",
-            "title": "Modifying list during iteration",
-            "explanation": "Iterating over a list using a `for` loop while removing items from it using `items.remove(item)` alters the list's indices on the fly, causing subsequent elements to be skipped.",
-            "recommendation": "Iterate over a copy or use list comprehension instead, such as `items[:] = [item for item in items if item]`.",
-            "line": 5,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "Items are being removed from the list while the loop is actively reading through it.",
-              "cause": "When an item is removed, all subsequent items shift left, causing the loop to skip the next item.",
-              "impact": "Some empty items might not get removed because the loop skips over them.",
-              "fix": "Create a new list or iterate over a slice copy, or filter the list using a list comprehension.",
-              "example": "items[:] = [x for x in items if x]",
-              "concept": "mutation during iteration"
-            }
-          }
-        ],
-        "ai_plus_static": [
-          {
-            "severity": "warning",
-            "category": "quality",
-            "title": "Modifying list during iteration",
-            "explanation": "Iterating over a list using a `for` loop while removing items from it using `items.remove(item)` alters the list's indices on the fly, causing subsequent elements to be skipped.",
-            "recommendation": "Iterate over a copy or use list comprehension instead, such as `items[:] = [item for item in items if item]`.",
-            "line": 5,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "Items are being removed from the list while the loop is actively reading through it.",
-              "cause": "When an item is removed, all subsequent items shift left, causing the loop to skip the next item.",
-              "impact": "Some empty items might not get removed because the loop skips over them.",
-              "fix": "Create a new list or iterate over a slice copy, or filter the list using a list comprehension.",
-              "example": "items[:] = [x for x in items if x]",
-              "concept": "mutation during iteration"
-            }
-          }
-        ]
+        "ai_only": [],
+        "ai_plus_static": []
       }
     },
     {
@@ -4435,9 +3685,9 @@
       "bug_category": "correctness",
       "ground_truth": "The identity operator checks object identity rather than string value equality.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 1,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -4482,55 +3732,17 @@
       "bug_category": "correctness",
       "ground_truth": "Exact equality on a computed floating-point value can fail because of representation rounding.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 0,
-      "ai_finding_count": 1,
-      "ai_valid_finding_count": 1,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [],
-        "ai_only": [
-          {
-            "severity": "warning",
-            "category": "quality",
-            "title": "Direct floating-point equality comparison",
-            "explanation": "Comparing floating-point numbers directly with `==` can cause unexpected results due to precision limitations in IEEE 754 floating-point representation.",
-            "recommendation": "Use `math.isclose()` to compare floating-point numbers with an appropriate tolerance instead of using `==`.",
-            "line": 4,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "Comparing decimals using '==' often fails because computers store decimals with tiny rounding errors.",
-              "cause": "Fractions like 0.1 cannot be represented precisely in binary format.",
-              "impact": "The function might return False even when the numbers appear equal.",
-              "fix": "Use math.isclose(value, 0.1) instead.",
-              "example": "import math\nmath.isclose(value, 0.1)",
-              "concept": "Floating-point precision"
-            }
-          }
-        ],
-        "ai_plus_static": [
-          {
-            "severity": "warning",
-            "category": "quality",
-            "title": "Direct floating-point equality comparison",
-            "explanation": "Comparing floating-point numbers directly with `==` can cause unexpected results due to precision limitations in IEEE 754 floating-point representation.",
-            "recommendation": "Use `math.isclose()` to compare floating-point numbers with an appropriate tolerance instead of using `==`.",
-            "line": 4,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "Comparing decimals using '==' often fails because computers store decimals with tiny rounding errors.",
-              "cause": "Fractions like 0.1 cannot be represented precisely in binary format.",
-              "impact": "The function might return False even when the numbers appear equal.",
-              "fix": "Use math.isclose(value, 0.1) instead.",
-              "example": "import math\nmath.isclose(value, 0.1)",
-              "concept": "Floating-point precision"
-            }
-          }
-        ]
+        "ai_only": [],
+        "ai_plus_static": []
       }
     },
     {
@@ -4539,9 +3751,9 @@
       "bug_category": "quality",
       "ground_truth": "The opened file is not managed by a context manager and may remain open if reading raises an exception.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 1,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -4922,19 +4134,19 @@
           {
             "severity": "error",
             "category": "quality",
-            "title": "List Aliasing Causes Data Loss in `backup`",
-            "explanation": "In `clear_and_restore`, `backup = items` creates a reference (alias) to the original list instead of copying its contents. Calling `items.clear()` modifies the underlying list in place, which also empties `backup`, rendering the return value useless for restoration.",
-            "recommendation": "Create a shallow copy of the list using `backup = list(items)` or `backup = items[:]` before clearing.",
+            "title": "List aliasing causes unintended mutation in `clear_and_restore`",
+            "explanation": "In `clear_and_restore`, `backup = items` assigns a reference to the same list object rather than creating a new list. Consequently, calling `items.clear()` clears the list referenced by both `items` and `backup`, resulting in an empty list being returned.",
+            "recommendation": "Create a shallow copy of the list using `backup = list(items)` or `backup = items[:]` before calling `items.clear()`.",
             "line": 4,
             "source": "ai",
             "confidence": "high",
             "beginner_explanation": {
               "problem": "The backup list becomes empty when the original list is cleared.",
-              "cause": "Assigning a list with `backup = items` only points to the same list in memory rather than duplicating it.",
-              "impact": "You lose your data and cannot restore the items.",
-              "fix": "Copy the list using `backup = list(items)` instead.",
+              "cause": "In Python, assigning a list variable to another variable (backup = items) makes both variables point to the exact same list in memory rather than making a separate copy.",
+              "impact": "You lose the data you intended to back up because clearing one variable clears the other.",
+              "fix": "Create a copy of the list using list() or slicing like backup = list(items).",
               "example": "backup = list(items)",
-              "concept": "Reference vs Copy"
+              "concept": "Aliasing and References"
             }
           }
         ],
@@ -4942,19 +4154,19 @@
           {
             "severity": "error",
             "category": "quality",
-            "title": "List Aliasing Causes Data Loss in `backup`",
-            "explanation": "In `clear_and_restore`, `backup = items` creates a reference (alias) to the original list instead of copying its contents. Calling `items.clear()` modifies the underlying list in place, which also empties `backup`, rendering the return value useless for restoration.",
-            "recommendation": "Create a shallow copy of the list using `backup = list(items)` or `backup = items[:]` before clearing.",
+            "title": "List aliasing causes unintended mutation in `clear_and_restore`",
+            "explanation": "In `clear_and_restore`, `backup = items` assigns a reference to the same list object rather than creating a new list. Consequently, calling `items.clear()` clears the list referenced by both `items` and `backup`, resulting in an empty list being returned.",
+            "recommendation": "Create a shallow copy of the list using `backup = list(items)` or `backup = items[:]` before calling `items.clear()`.",
             "line": 4,
             "source": "ai",
             "confidence": "high",
             "beginner_explanation": {
               "problem": "The backup list becomes empty when the original list is cleared.",
-              "cause": "Assigning a list with `backup = items` only points to the same list in memory rather than duplicating it.",
-              "impact": "You lose your data and cannot restore the items.",
-              "fix": "Copy the list using `backup = list(items)` instead.",
+              "cause": "In Python, assigning a list variable to another variable (backup = items) makes both variables point to the exact same list in memory rather than making a separate copy.",
+              "impact": "You lose the data you intended to back up because clearing one variable clears the other.",
+              "fix": "Create a copy of the list using list() or slicing like backup = list(items).",
               "example": "backup = list(items)",
-              "concept": "Reference vs Copy"
+              "concept": "Aliasing and References"
             }
           }
         ]
@@ -5052,17 +4264,17 @@
           {
             "severity": "critical",
             "category": "quality",
-            "title": "Infinite recursion in `count_down` due to missing base case",
-            "explanation": "The function `count_down` calls itself recursively without checking for a termination condition, which will cause a maximum recursion depth exceeded error at runtime.",
-            "recommendation": "Add a base case to stop recursion, for example: if number <= 0: return 0",
+            "title": "Infinite recursion in `count_down` without base case",
+            "explanation": "The function `count_down` calls itself recursively with `count_down(number - 1)` without any conditional check to stop the recursion. This will cause a RecursionError at runtime.",
+            "recommendation": "Add a base case to terminate the recursion, for example:\n```python\ndef count_down(number):\n    if number <= 0:\n        return\n    return count_down(number - 1)\n```",
             "line": 4,
             "source": "ai",
             "confidence": "high",
             "beginner_explanation": {
-              "problem": "The function calls itself forever without stopping.",
-              "cause": "There is no conditional statement (like an 'if') to stop the recursive calls.",
-              "impact": "The program will crash with a RecursionError.",
-              "fix": "Add a check to return when a certain condition is met.",
+              "problem": "The function calls itself over and over again forever.",
+              "cause": "There is no condition (base case) to tell the function when to stop calling itself.",
+              "impact": "The program will crash with a RecursionError when it runs out of memory.",
+              "fix": "Add an 'if' statement to check when the function should stop and return.",
               "example": "if number <= 0: return",
               "concept": "Recursion"
             }
@@ -5072,17 +4284,17 @@
           {
             "severity": "critical",
             "category": "quality",
-            "title": "Infinite recursion in `count_down` due to missing base case",
-            "explanation": "The function `count_down` calls itself recursively without checking for a termination condition, which will cause a maximum recursion depth exceeded error at runtime.",
-            "recommendation": "Add a base case to stop recursion, for example: if number <= 0: return 0",
+            "title": "Infinite recursion in `count_down` without base case",
+            "explanation": "The function `count_down` calls itself recursively with `count_down(number - 1)` without any conditional check to stop the recursion. This will cause a RecursionError at runtime.",
+            "recommendation": "Add a base case to terminate the recursion, for example:\n```python\ndef count_down(number):\n    if number <= 0:\n        return\n    return count_down(number - 1)\n```",
             "line": 4,
             "source": "ai",
             "confidence": "high",
             "beginner_explanation": {
-              "problem": "The function calls itself forever without stopping.",
-              "cause": "There is no conditional statement (like an 'if') to stop the recursive calls.",
-              "impact": "The program will crash with a RecursionError.",
-              "fix": "Add a check to return when a certain condition is met.",
+              "problem": "The function calls itself over and over again forever.",
+              "cause": "There is no condition (base case) to tell the function when to stop calling itself.",
+              "impact": "The program will crash with a RecursionError when it runs out of memory.",
+              "fix": "Add an 'if' statement to check when the function should stop and return.",
               "example": "if number <= 0: return",
               "concept": "Recursion"
             }
@@ -5138,51 +4350,13 @@
       "fallback_reason": null,
       "failure_category": null,
       "static_finding_count": 0,
-      "ai_finding_count": 1,
-      "ai_valid_finding_count": 1,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [],
-        "ai_only": [
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing type hints",
-            "explanation": "Adding type hints to the `bucket` function parameters and return value improves code readability and tooling support.",
-            "recommendation": "Add type annotations such as `def bucket(value: int, bucket_size: int) -> int:`.",
-            "line": 2,
-            "source": "ai",
-            "confidence": "low",
-            "beginner_explanation": {
-              "problem": "The function does not specify the types of its inputs and outputs.",
-              "cause": "Python is dynamically typed, so type hints are optional.",
-              "impact": "Other developers or tools have to guess what data types are expected.",
-              "fix": "Add type hints to the function signature.",
-              "example": "def bucket(value: int, bucket_size: int) -> int:",
-              "concept": "Type hinting"
-            }
-          }
-        ],
-        "ai_plus_static": [
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing type hints",
-            "explanation": "Adding type hints to the `bucket` function parameters and return value improves code readability and tooling support.",
-            "recommendation": "Add type annotations such as `def bucket(value: int, bucket_size: int) -> int:`.",
-            "line": 2,
-            "source": "ai",
-            "confidence": "low",
-            "beginner_explanation": {
-              "problem": "The function does not specify the types of its inputs and outputs.",
-              "cause": "Python is dynamically typed, so type hints are optional.",
-              "impact": "Other developers or tools have to guess what data types are expected.",
-              "fix": "Add type hints to the function signature.",
-              "example": "def bucket(value: int, bucket_size: int) -> int:",
-              "concept": "Type hinting"
-            }
-          }
-        ]
+        "ai_only": [],
+        "ai_plus_static": []
       }
     },
     {
@@ -5229,9 +4403,9 @@
       "bug_category": null,
       "ground_truth": "Reads the password from the process environment rather than embedding a credential.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 0,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -5267,9 +4441,9 @@
       "bug_category": null,
       "ground_truth": "Passes user input as a SQL parameter instead of interpolating it into query text.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_unknown",
       "static_finding_count": 0,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -5484,9 +4658,9 @@
       "bug_category": null,
       "ground_truth": "Uses JSON parsing for data rather than executable object deserialization.",
       "language": "python",
-      "ai_status": "unavailable",
-      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
+      "ai_status": "available",
+      "fallback_reason": null,
+      "failure_category": null,
       "static_finding_count": 0,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -5503,9 +4677,9 @@
       "bug_category": null,
       "ground_truth": "Uses the safe YAML loader for configuration data.",
       "language": "python",
-      "ai_status": "unavailable",
-      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
+      "ai_status": "available",
+      "fallback_reason": null,
+      "failure_category": null,
       "static_finding_count": 0,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -5526,13 +4700,51 @@
       "fallback_reason": null,
       "failure_category": null,
       "static_finding_count": 0,
-      "ai_finding_count": 0,
-      "ai_valid_finding_count": 0,
+      "ai_finding_count": 1,
+      "ai_valid_finding_count": 1,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [],
-        "ai_only": [],
-        "ai_plus_static": []
+        "ai_only": [
+          {
+            "severity": "info",
+            "category": "style",
+            "title": "Missing type hints for `password_digest`",
+            "explanation": "Adding type hints to `password` and `password_hasher` improves code clarity and IDE support.",
+            "recommendation": "Add type annotations to the function parameters and return type.",
+            "line": 2,
+            "source": "ai",
+            "confidence": "high",
+            "beginner_explanation": {
+              "problem": "The function parameters do not declare their expected data types.",
+              "cause": "Type hints were omitted in the function signature.",
+              "impact": "It is slightly harder for other developers and tools to know what types are expected.",
+              "fix": "Add type hints like `def password_digest(password: str, password_hasher: Any) -> str:`",
+              "example": "def password_digest(password: str, password_hasher) -> str:",
+              "concept": "Type Hinting"
+            }
+          }
+        ],
+        "ai_plus_static": [
+          {
+            "severity": "info",
+            "category": "style",
+            "title": "Missing type hints for `password_digest`",
+            "explanation": "Adding type hints to `password` and `password_hasher` improves code clarity and IDE support.",
+            "recommendation": "Add type annotations to the function parameters and return type.",
+            "line": 2,
+            "source": "ai",
+            "confidence": "high",
+            "beginner_explanation": {
+              "problem": "The function parameters do not declare their expected data types.",
+              "cause": "Type hints were omitted in the function signature.",
+              "impact": "It is slightly harder for other developers and tools to know what types are expected.",
+              "fix": "Add type hints like `def password_digest(password: str, password_hasher: Any) -> str:`",
+              "example": "def password_digest(password: str, password_hasher) -> str:",
+              "concept": "Type Hinting"
+            }
+          }
+        ]
       }
     },
     {
@@ -5541,17 +4753,55 @@
       "bug_category": null,
       "ground_truth": "Uses the secrets module for a security-sensitive token.",
       "language": "python",
-      "ai_status": "unavailable",
-      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
+      "ai_status": "available",
+      "fallback_reason": null,
+      "failure_category": null,
       "static_finding_count": 0,
-      "ai_finding_count": 0,
-      "ai_valid_finding_count": 0,
+      "ai_finding_count": 1,
+      "ai_valid_finding_count": 1,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [],
-        "ai_only": [],
-        "ai_plus_static": []
+        "ai_only": [
+          {
+            "severity": "info",
+            "category": "style",
+            "title": "Missing type annotations",
+            "explanation": "The function `make_reset_token` lacks a return type hint.",
+            "recommendation": "Add a return type hint, e.g., `def make_reset_token() -> str:`.",
+            "line": 3,
+            "source": "ai",
+            "confidence": "low",
+            "beginner_explanation": {
+              "problem": "The function does not specify what type of data it returns.",
+              "cause": "Type hints were omitted from the function signature.",
+              "impact": "It makes it slightly harder for other developers and IDEs to understand what the function outputs without reading its body.",
+              "fix": "Add `-> str` to the end of the function definition.",
+              "example": "def make_reset_token() -> str:",
+              "concept": "Type Hinting"
+            }
+          }
+        ],
+        "ai_plus_static": [
+          {
+            "severity": "info",
+            "category": "style",
+            "title": "Missing type annotations",
+            "explanation": "The function `make_reset_token` lacks a return type hint.",
+            "recommendation": "Add a return type hint, e.g., `def make_reset_token() -> str:`.",
+            "line": 3,
+            "source": "ai",
+            "confidence": "low",
+            "beginner_explanation": {
+              "problem": "The function does not specify what type of data it returns.",
+              "cause": "Type hints were omitted from the function signature.",
+              "impact": "It makes it slightly harder for other developers and IDEs to understand what the function outputs without reading its body.",
+              "fix": "Add `-> str` to the end of the function definition.",
+              "example": "def make_reset_token() -> str:",
+              "concept": "Type Hinting"
+            }
+          }
+        ]
       }
     },
     {
@@ -5560,9 +4810,9 @@
       "bug_category": null,
       "ground_truth": "Resolves the requested file and verifies that it remains within the storage root.",
       "language": "python",
-      "ai_status": "unavailable",
-      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
+      "ai_status": "available",
+      "fallback_reason": null,
+      "failure_category": null,
       "static_finding_count": 0,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -5640,13 +4890,51 @@
       "fallback_reason": null,
       "failure_category": null,
       "static_finding_count": 0,
-      "ai_finding_count": 0,
-      "ai_valid_finding_count": 0,
+      "ai_finding_count": 1,
+      "ai_valid_finding_count": 1,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [],
-        "ai_only": [],
-        "ai_plus_static": []
+        "ai_only": [
+          {
+            "severity": "info",
+            "category": "style",
+            "title": "Missing Type Hints",
+            "explanation": "The function 'discounted_price' lacks type hints for its parameters and return value.",
+            "recommendation": "Add type hints to improve code readability and maintainability, such as def discounted_price(price: float, discount: float) -> float:",
+            "line": 2,
+            "source": "ai",
+            "confidence": "low",
+            "beginner_explanation": {
+              "problem": "The function does not specify what types of data it expects or returns.",
+              "cause": "Type hints are optional in Python.",
+              "impact": "It can be slightly harder for other developers to know what arguments to pass without reading the code inside.",
+              "fix": "Add type hints like ': float' to parameters and '-> float' to the function signature.",
+              "example": "def discounted_price(price: float, discount: float) -> float:",
+              "concept": "Type Hinting"
+            }
+          }
+        ],
+        "ai_plus_static": [
+          {
+            "severity": "info",
+            "category": "style",
+            "title": "Missing Type Hints",
+            "explanation": "The function 'discounted_price' lacks type hints for its parameters and return value.",
+            "recommendation": "Add type hints to improve code readability and maintainability, such as def discounted_price(price: float, discount: float) -> float:",
+            "line": 2,
+            "source": "ai",
+            "confidence": "low",
+            "beginner_explanation": {
+              "problem": "The function does not specify what types of data it expects or returns.",
+              "cause": "Type hints are optional in Python.",
+              "impact": "It can be slightly harder for other developers to know what arguments to pass without reading the code inside.",
+              "fix": "Add type hints like ': float' to parameters and '-> float' to the function signature.",
+              "example": "def discounted_price(price: float, discount: float) -> float:",
+              "concept": "Type Hinting"
+            }
+          }
+        ]
       }
     },
     {
@@ -5697,13 +4985,51 @@
       "fallback_reason": null,
       "failure_category": null,
       "static_finding_count": 0,
-      "ai_finding_count": 0,
-      "ai_valid_finding_count": 0,
+      "ai_finding_count": 1,
+      "ai_valid_finding_count": 1,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [],
-        "ai_only": [],
-        "ai_plus_static": []
+        "ai_only": [
+          {
+            "severity": "info",
+            "category": "style",
+            "title": "Missing type hints",
+            "explanation": "Adding type hints to `is_ready` would improve code clarity and IDE support.",
+            "recommendation": "Add type annotations such as `def is_ready(state: str) -> bool:`.",
+            "line": 2,
+            "source": "ai",
+            "confidence": "low",
+            "beginner_explanation": {
+              "problem": "The function does not specify the types of its parameters or return value.",
+              "cause": "Python is dynamically typed, so type hints are optional.",
+              "impact": "It is slightly harder for other developers or tools to know what type of argument `state` expects.",
+              "fix": "Add type hints to the function signature.",
+              "example": "def is_ready(state: str) -> bool:",
+              "concept": "Type Hinting"
+            }
+          }
+        ],
+        "ai_plus_static": [
+          {
+            "severity": "info",
+            "category": "style",
+            "title": "Missing type hints",
+            "explanation": "Adding type hints to `is_ready` would improve code clarity and IDE support.",
+            "recommendation": "Add type annotations such as `def is_ready(state: str) -> bool:`.",
+            "line": 2,
+            "source": "ai",
+            "confidence": "low",
+            "beginner_explanation": {
+              "problem": "The function does not specify the types of its parameters or return value.",
+              "cause": "Python is dynamically typed, so type hints are optional.",
+              "impact": "It is slightly harder for other developers or tools to know what type of argument `state` expects.",
+              "fix": "Add type hints to the function signature.",
+              "example": "def is_ready(state: str) -> bool:",
+              "concept": "Type Hinting"
+            }
+          }
+        ]
       }
     },
     {
@@ -5735,13 +5061,51 @@
       "fallback_reason": null,
       "failure_category": null,
       "static_finding_count": 0,
-      "ai_finding_count": 0,
-      "ai_valid_finding_count": 0,
+      "ai_finding_count": 1,
+      "ai_valid_finding_count": 1,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [],
-        "ai_only": [],
-        "ai_plus_static": []
+        "ai_only": [
+          {
+            "severity": "info",
+            "category": "style",
+            "title": "Missing type hints",
+            "explanation": "Adding type hints to the function parameters and return value improves code readability and maintainability.",
+            "recommendation": "Add type annotations such as `path: str -> str` to `read_first_line`.",
+            "line": 2,
+            "source": "ai",
+            "confidence": "high",
+            "beginner_explanation": {
+              "problem": "The function does not specify the expected data types for its inputs and outputs.",
+              "cause": "Python is dynamically typed, so type hints are optional.",
+              "impact": "Other developers or tools have to guess what type of argument `path` should be.",
+              "fix": "Add type hints to function signatures.",
+              "example": "def read_first_line(path: str) -> str:",
+              "concept": "Type Hinting"
+            }
+          }
+        ],
+        "ai_plus_static": [
+          {
+            "severity": "info",
+            "category": "style",
+            "title": "Missing type hints",
+            "explanation": "Adding type hints to the function parameters and return value improves code readability and maintainability.",
+            "recommendation": "Add type annotations such as `path: str -> str` to `read_first_line`.",
+            "line": 2,
+            "source": "ai",
+            "confidence": "high",
+            "beginner_explanation": {
+              "problem": "The function does not specify the expected data types for its inputs and outputs.",
+              "cause": "Python is dynamically typed, so type hints are optional.",
+              "impact": "Other developers or tools have to guess what type of argument `path` should be.",
+              "fix": "Add type hints to function signatures.",
+              "example": "def read_first_line(path: str) -> str:",
+              "concept": "Type Hinting"
+            }
+          }
+        ]
       }
     },
     {
@@ -5849,13 +5213,51 @@
       "fallback_reason": null,
       "failure_category": null,
       "static_finding_count": 0,
-      "ai_finding_count": 0,
-      "ai_valid_finding_count": 0,
+      "ai_finding_count": 1,
+      "ai_valid_finding_count": 1,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [],
-        "ai_only": [],
-        "ai_plus_static": []
+        "ai_only": [
+          {
+            "severity": "info",
+            "category": "style",
+            "title": "Missing type hints",
+            "explanation": "The function `count_down` lacks type hints for its parameter and return value.",
+            "recommendation": "Add type hints to improve code readability and maintainability, such as def count_down(number: int) -> int:",
+            "line": 2,
+            "source": "ai",
+            "confidence": "high",
+            "beginner_explanation": {
+              "problem": "The function does not specify what data type the input `number` should be or what type it will return.",
+              "cause": "Python is dynamically typed, so type hints are optional.",
+              "impact": "Other developers or tools won't know the expected types without reading the function body.",
+              "fix": "Add type annotations like `number: int` and `-> int`.",
+              "example": "def count_down(number: int) -> int:",
+              "concept": "Type Hinting"
+            }
+          }
+        ],
+        "ai_plus_static": [
+          {
+            "severity": "info",
+            "category": "style",
+            "title": "Missing type hints",
+            "explanation": "The function `count_down` lacks type hints for its parameter and return value.",
+            "recommendation": "Add type hints to improve code readability and maintainability, such as def count_down(number: int) -> int:",
+            "line": 2,
+            "source": "ai",
+            "confidence": "high",
+            "beginner_explanation": {
+              "problem": "The function does not specify what data type the input `number` should be or what type it will return.",
+              "cause": "Python is dynamically typed, so type hints are optional.",
+              "impact": "Other developers or tools won't know the expected types without reading the function body.",
+              "fix": "Add type annotations like `number: int` and `-> int`.",
+              "example": "def count_down(number: int) -> int:",
+              "concept": "Type Hinting"
+            }
+          }
+        ]
       }
     },
     {
