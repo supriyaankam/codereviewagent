@@ -11,7 +11,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.auth import require_authenticated_user
-from app.routers import projects, reviews, feedback, standards, analyze, review, fix, dashboard
+from app.routers import (
+    projects,
+    reviews,
+    feedback,
+    standards,
+    analyze,
+    review,
+    fix,
+    dashboard,
+    github_review_ingest,
+    github_verification,
+)
 from app.services.ai_reviewer import test_gemini_connection, test_groq_connection
 from app.services.firebase_service import firebase_health_check
 from app.services.project_upload_service import cleanup_expired_uploads
@@ -71,6 +82,8 @@ app.include_router(analyze.router)
 app.include_router(review.router)
 app.include_router(fix.router)
 app.include_router(dashboard.router)
+app.include_router(github_review_ingest.router)
+app.include_router(github_verification.router)
 
 
 # Health

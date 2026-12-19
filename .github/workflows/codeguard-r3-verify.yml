@@ -1,0 +1,89 @@
+name: CodeGuard R3 verification
+run-name: "CodeGuard verification: ${{ inputs.candidate_id }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_id:
+        description: CodeGuard candidate identity
+        required: true
+        type: string
+      repository_id:
+        description: Numeric GitHub repository ID
+        required: true
+        type: string
+      pull_number:
+        description: Pull request number
+        required: true
+        type: string
+      base_sha:
+        description: Exact PR base commit
+        required: true
+        type: string
+      head_sha:
+        description: Exact PR head commit to test
+        required: true
+        type: string
+      patch_sha256:
+        description: SHA-256 of the candidate patch
+        required: true
+        type: string
+      patch_base64:
+        description: Base64-encoded candidate patch
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeguard-r3-${{ inputs.candidate_id }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Apply candidate and run repository tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out trusted verifier code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: codeguard-tools
+          persist-credentials: false
+
+      - name: Check out exact pull request head
+        uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ inputs.pull_number }}/head
+          path: target
+          persist-credentials: false
+
+      - name: Set up verifier Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Apply patch and run target repository tests
+        id: verify
+        env:
+          CODEGUARD_TARGET_DIR: ${{ github.workspace }}/target
+          CODEGUARD_RESULT_PATH: ${{ runner.temp }}/codeguard-verification-result.json
+          CODEGUARD_CANDIDATE_ID: ${{ inputs.candidate_id }}
+          CODEGUARD_REPOSITORY_ID: ${{ inputs.repository_id }}
+          CODEGUARD_PULL_NUMBER: ${{ inputs.pull_number }}
+          CODEGUARD_BASE_SHA: ${{ inputs.base_sha }}
+          CODEGUARD_HEAD_SHA: ${{ inputs.head_sha }}
+          CODEGUARD_PATCH_SHA256: ${{ inputs.patch_sha256 }}
+          CODEGUARD_PATCH_BASE64: ${{ inputs.patch_base64 }}
+        run: python codeguard-tools/backend/scripts/github_verification_runner.py
+
+      - name: Upload bounded verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeguard-verification-result
+          path: ${{ runner.temp }}/codeguard-verification-result.json
+          if-no-files-found: warn
+          retention-days: 2

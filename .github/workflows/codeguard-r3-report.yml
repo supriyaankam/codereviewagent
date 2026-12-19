@@ -1,0 +1,46 @@
+name: CodeGuard R3 result reporting
+
+on:
+  workflow_run:
+    workflows:
+      - CodeGuard R3 verification
+    types:
+      - completed
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  report:
+    if: github.event.workflow_run.event == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out trusted result reporter
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Set up reporter Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Download verification evidence as data
+        id: evidence
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: codeguard-verification-result
+          path: ${{ runner.temp }}/codeguard-verification-evidence
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Sign and submit result
+        env:
+          CODEGUARD_RESULT_PATH: ${{ runner.temp }}/codeguard-verification-evidence/codeguard-verification-result.json
+          CODEGUARD_VERIFICATION_URL: ${{ secrets.CODEGUARD_VERIFICATION_URL }}
+          CODEGUARD_VERIFICATION_SECRET: ${{ secrets.CODEGUARD_VERIFICATION_SECRET }}
+        run: python backend/scripts/report_github_verification.py

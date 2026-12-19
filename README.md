@@ -96,12 +96,72 @@ Configure these values in `backend/.env` (also listed in [`backend/.env.example`
 | `PROJECT_MAX_ANALYSIS_BATCH_BYTES` | `67108864` | Maximum source bytes per request (128 MiB hard ceiling) |
 | `PROJECT_MAX_ANALYSIS_FILE_BYTES` | `20971520` | Maximum source file size to analyze (20 MiB hard ceiling) |
 | `AUTOFIX_MAX_CONTEXT_CHARS` | `14000` | Maximum targeted source region plus context sent for a finding-level AI fix (1000â€“14000) |
+| `CODEGUARD_GITHUB_APP_ID` | unset | CodeGuard GitHub App ID used for short-lived installation tokens |
+| `CODEGUARD_GITHUB_APP_INSTALLATION_ID` | unset | Installation ID for the CodeGuard-only repository |
+| `CODEGUARD_GITHUB_APP_PRIVATE_KEY` | unset | GitHub App private key; store in a secret manager |
+| `CODEGUARD_GITHUB_APP_REPOSITORY_ID` | unset | Numeric ID restricting App tokens and dashboard linking to CodeGuard |
+| `CODEGUARD_REVIEW_INGEST_SECRET` | unset | HMAC secret authenticating trusted PR-review finding ingestion |
+| `CODEGUARD_VERIFICATION_SECRET` | unset | HMAC secret for the isolated CI result reporter; never expose it to PR tests |
 
 Groq remains the primary provider. Gemini is only attempted after a missing Groq
 key or an eligible provider failure; malformed AI output, invalid requests, and
 validation failures do not switch providers. Both providers receive redacted
 source code and their output is validated by the same review or Auto-Fix
 pipeline.
+
+### Repository dashboard
+
+The Dashboard can link the configured CodeGuard GitHub repository by its
+`owner/repository` name. Repository linking uses a short-lived GitHub App
+installation token scoped to `metadata:read` and the configured repository ID.
+The trusted `codeguard-pr-review.yml` workflow persists only findings
+that it publishes as inline comments on changed lines. Configure the backend
+`CODEGUARD_REVIEW_INGEST_SECRET` and GitHub Actions secrets
+`CODEGUARD_REVIEW_INGEST_SECRET` (same random value) and
+`CODEGUARD_REVIEW_INGEST_URL` (the backend's
+`/api/internal/github/review-findings` endpoint). Ingestion authenticates the
+raw request body with HMAC-SHA256; do not expose this secret to candidate test
+jobs. Dashboard metrics use persisted finding documents, UTC timestamps over
+the preceding 30 days, per-review deduplication, and the top five hotspot files
+for each repository (plus the existing aggregate top-five field for compatibility).
+Existing all-time account dashboard metrics are unchanged.
+
+### Test-verified GitHub fix suggestions
+
+The separate `codeguard-r3-verify.yml` workflow is dispatched only after an
+authenticated user selects a persisted finding from the current PR head. It
+checks out the PR head by its pull-request ref, verifies the exact commit, applies
+the single-hunk patch, then runs the target repository's Python `pytest` suite.
+The verification runner has read-only repository permission and no secrets;
+the separate `codeguard-r3-report.yml` workflow signs the completed run result
+after tests finish. The trusted runner exits successfully only when its JUnit
+report confirms at least one test ran and no test failed or was skipped. The
+reporter derives pass/fail from the completed GitHub Actions conclusion, requires
+a valid identity artifact, and treats artifact status, counts, and logs only as
+bounded diagnostics. Only a signed successful result for the same candidate,
+patch hash, workflow attempt, base SHA, and head SHA may publish a GitHub
+suggested change.
+
+For each linked repository, install the CodeGuard GitHub App with
+`metadata:read`, `contents:read`, `pull_requests:read/write`, and `actions:read/write`.
+Deploy the backend with `CODEGUARD_VERIFICATION_SECRET`. In the target
+repository's Actions secrets, set `CODEGUARD_VERIFICATION_URL` to the HTTPS
+backend URL ending in `/api/github/verification/candidates` and set
+`CODEGUARD_VERIFICATION_SECRET` to the same random value. The URL and secret
+are used only by the trusted `workflow_run` reporter; do not put them in the
+verification workflow or pass them to repository tests. The default branch
+must contain both R3 workflow files and the trusted `backend/scripts` reporter
+and runner before dispatch is enabled.
+
+The selectable finding API is
+`GET /api/github/verification/findings?repository_id=...&pull_number=...&head_sha=...`
+with a Firebase bearer token. Submit a selected returned finding to
+`POST /api/github/verification/candidates` with `repository_id`, `pull_number`,
+`file_path`, and `finding`; the response returns the pending candidate ID.
+Repositories without an identifiable Python test suite fail closed and do not
+publish a suggestion. Candidate CI retries are bound to their actual GitHub
+workflow attempt; after a terminal failure, create a fresh candidate rather
+than rerunning the discarded candidate.
 
 Expired sessions are cleaned hourly and when a new upload is started. Provide enough free disk for the project plus the file currently being assembled (up to roughly twice the configured project limit for a single-file project). The deployment must keep the upload volume available to the backend instance for the session lifetime; local temporary storage may be ephemeral. This implementation uses process-local locking, so run one backend worker per upload volume; multi-worker/multi-instance scaling needs shared storage plus cross-process coordination or an object-storage upload provider. This repository has no production reverse-proxy/API-gateway configuration. Configure any hosting request-body limit to allow at least the configured `PROJECT_UPLOAD_CHUNK_BYTES` plus headers (16 MiB by default), and verify per-request timeouts. The 500 MiB legacy ZIP endpoint still processes extracted entries/results in memory; use the resumable project-folder/ZIP flow for large projects and verify available memory before enabling large legacy ZIP requests. Browser folder uploads require HTTPS or localhost for Web Crypto checksums. Firebase Authentication must be configured in both frontend and backend for the new folder-upload API. No object-storage provider is configured here.
 

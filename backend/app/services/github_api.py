@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 GITHUB_API_BASE = "https://api.github.com"
 API_VERSION = "2022-11-28"
 MAX_FILE_BYTES = 1_000_000
+VERIFICATION_WORKFLOW_FILE = "codeguard-r3-verify.yml"
 
 
 class GitHubAPIError(RuntimeError):
@@ -158,6 +159,83 @@ class GitHubClient:
                 "Invalid pull request response."
             )
 
+        return result
+
+    def get_repository(
+        self,
+        owner: str,
+        repo: str,
+    ) -> dict[str, Any]:
+        endpoint = (
+            f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
+        )
+        result = self._request("GET", endpoint)
+        if not isinstance(result, dict):
+            raise GitHubAPIError("Invalid repository response.")
+        return result
+
+    def get_workflow(
+        self,
+        owner: str,
+        repo: str,
+        workflow_file: str = VERIFICATION_WORKFLOW_FILE,
+    ) -> dict[str, Any]:
+        endpoint = (
+            f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
+            f"/actions/workflows/{quote(workflow_file, safe='')}"
+        )
+        result = self._request("GET", endpoint)
+        if not isinstance(result, dict):
+            raise GitHubAPIError("Invalid GitHub Actions workflow response.")
+        return result
+
+    def dispatch_workflow(
+        self,
+        owner: str,
+        repo: str,
+        workflow_file: str,
+        ref: str,
+        inputs: dict[str, str],
+    ) -> None:
+        endpoint = (
+            f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
+            f"/actions/workflows/{quote(workflow_file, safe='')}/dispatches"
+        )
+        self._request(
+            "POST",
+            endpoint,
+            {"ref": ref, "inputs": inputs},
+        )
+
+    def get_workflow_run_attempt(
+        self,
+        owner: str,
+        repo: str,
+        run_id: int,
+        attempt: int,
+    ) -> dict[str, Any]:
+        endpoint = (
+            f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
+            f"/actions/runs/{run_id}/attempts/{attempt}"
+        )
+        result = self._request("GET", endpoint)
+        if not isinstance(result, dict):
+            raise GitHubAPIError("Invalid GitHub Actions run response.")
+        return result
+
+    def get_workflow_run(
+        self,
+        owner: str,
+        repo: str,
+        run_id: int,
+    ) -> dict[str, Any]:
+        endpoint = (
+            f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
+            f"/actions/runs/{run_id}"
+        )
+        result = self._request("GET", endpoint)
+        if not isinstance(result, dict):
+            raise GitHubAPIError("Invalid GitHub Actions run response.")
         return result
 
     def get_pull_request_files(
@@ -336,6 +414,43 @@ class GitHubClient:
             )
 
         return result
+
+    def get_pull_request_review_comments(
+        self,
+        owner: str,
+        repo: str,
+        pull_number: int,
+    ) -> list[dict[str, Any]]:
+        endpoint = (
+            f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
+            f"/pulls/{pull_number}/comments"
+        )
+        return self._get_paginated(endpoint)
+
+    def delete_pull_request_review(
+        self,
+        owner: str,
+        repo: str,
+        pull_number: int,
+        review_id: int,
+    ) -> None:
+        endpoint = (
+            f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
+            f"/pulls/{pull_number}/reviews/{review_id}"
+        )
+        self._request("DELETE", endpoint)
+
+    def delete_pull_request_review_comment(
+        self,
+        owner: str,
+        repo: str,
+        comment_id: int,
+    ) -> None:
+        endpoint = (
+            f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
+            f"/pulls/comments/{comment_id}"
+        )
+        self._request("DELETE", endpoint)
 
     def create_issue_comment(
         self,

@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 
-import { fetchDashboard } from '../src/services/dashboardService.js';
+import {
+  fetchDashboard,
+  fetchRepositoryDashboard,
+  linkDashboardRepository,
+} from '../src/services/dashboardService.js';
 
 const originalFetch = globalThis.fetch;
 
@@ -50,4 +54,49 @@ test('surfaces Firestore configuration errors returned by the dashboard API', as
     fetchDashboard({ uid: 'user-1', getIdToken: async () => 'test-token' }),
     /FIREBASE_SERVICE_ACCOUNT_PATH/,
   );
+});
+
+test('loads authenticated repository metrics with the selected repository filter', async () => {
+  const metrics = { total_findings: 3, hotspots: [] };
+  let requestedUrl = '';
+  globalThis.fetch = async (url, options) => {
+    requestedUrl = url;
+    assert.equal(options.headers.Authorization, 'Bearer test-token');
+    return new Response(JSON.stringify(metrics), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+
+  const result = await fetchRepositoryDashboard(
+    { uid: 'user-1', getIdToken: async () => 'test-token' },
+    'repo/with space',
+  );
+
+  assert.equal(requestedUrl, '/api/dashboard/repository-stats?repository_id=repo%2Fwith%20space');
+  assert.deepEqual(result, metrics);
+});
+
+test('links a GitHub repository using the authenticated API', async () => {
+  let submittedBody;
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, '/api/dashboard/repositories');
+    assert.equal(options.method, 'POST');
+    assert.equal(options.headers.Authorization, 'Bearer test-token');
+    submittedBody = JSON.parse(options.body);
+    return new Response(JSON.stringify({
+      repository: { repository_id: '101', full_name: 'acme/api' },
+    }), {
+      status: 201,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+
+  const linked = await linkDashboardRepository(
+    { uid: 'user-1', getIdToken: async () => 'test-token' },
+    ' acme/api ',
+  );
+
+  assert.deepEqual(submittedBody, { full_name: 'acme/api' });
+  assert.deepEqual(linked, { repository_id: '101', full_name: 'acme/api' });
 });
