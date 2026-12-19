@@ -1,0 +1,890 @@
+{
+  "schema_version": 1,
+  "description": "Hand-authored Python bug and clean-code benchmark cases for CodeGuard AI R2. Samples are analyzed as source text and are never executed.",
+  "samples": [
+    {
+      "id": "bug-001-zero-division",
+      "is_buggy": true,
+      "bug_category": "correctness",
+      "expected_categories": [
+        "correctness",
+        "quality"
+      ],
+      "ground_truth": "The function divides by the item count without handling an empty collection, so an empty input raises ZeroDivisionError.",
+      "match_terms": [
+        [
+          "division by zero",
+          "divide by zero",
+          "zero divisor"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef average(values):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return sum(values) / len(values)\n"
+    },
+    {
+      "id": "bug-002-zero-modulo",
+      "is_buggy": true,
+      "bug_category": "correctness",
+      "expected_categories": [
+        "correctness",
+        "quality"
+      ],
+      "ground_truth": "The modulo operation uses a caller-controlled bucket size without checking for zero.",
+      "match_terms": [
+        [
+          "modulo by zero",
+          "modulo zero",
+          "remainder by zero",
+          "zero divisor"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef bucket(value, bucket_size):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return value % bucket_size\n"
+    },
+    {
+      "id": "bug-003-eval-input",
+      "is_buggy": true,
+      "bug_category": "security",
+      "expected_categories": [
+        "security"
+      ],
+      "ground_truth": "Calling eval on untrusted input allows arbitrary Python expression execution.",
+      "match_terms": [
+        [
+          "eval",
+          "arbitrary code",
+          "code injection"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef parse_expression(user_expression):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return eval(user_expression)\n"
+    },
+    {
+      "id": "bug-004-exec-input",
+      "is_buggy": true,
+      "bug_category": "security",
+      "expected_categories": [
+        "security"
+      ],
+      "ground_truth": "Calling exec on untrusted input allows arbitrary Python code execution.",
+      "match_terms": [
+        [
+          "exec",
+          "arbitrary code",
+          "code injection"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef run_snippet(user_code):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    exec(user_code)\n"
+    },
+    {
+      "id": "bug-005-hardcoded-password",
+      "is_buggy": true,
+      "bug_category": "security",
+      "expected_categories": [
+        "security"
+      ],
+      "ground_truth": "A reusable password is embedded directly in source code instead of being obtained from secure configuration.",
+      "match_terms": [
+        [
+          "hardcoded password",
+          "hard-coded password",
+          "embedded password",
+          "password"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef connect():\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    password = \"demo-password\"\n    return password\n"
+    },
+    {
+      "id": "bug-006-hardcoded-api-key",
+      "is_buggy": true,
+      "bug_category": "security",
+      "expected_categories": [
+        "security"
+      ],
+      "ground_truth": "An API credential is stored as a source-code literal and can be exposed through repository access.",
+      "match_terms": [
+        [
+          "hardcoded api key",
+          "hard-coded api key",
+          "api key",
+          "credential"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nAPI_KEY = \"demo-token-1234567890abcdef\"\ndef client():\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return API_KEY\n"
+    },
+    {
+      "id": "bug-007-sql-injection",
+      "is_buggy": true,
+      "bug_category": "security",
+      "expected_categories": [
+        "security"
+      ],
+      "ground_truth": "User input is interpolated into SQL text, allowing an attacker to alter the query.",
+      "match_terms": [
+        [
+          "sql injection",
+          "query injection",
+          "injection"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef find_user(cursor, user_name):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return cursor.execute(f\"SELECT * FROM users WHERE name = '{user_name}'\")\n"
+    },
+    {
+      "id": "bug-008-shell-injection",
+      "is_buggy": true,
+      "bug_category": "security",
+      "expected_categories": [
+        "security"
+      ],
+      "ground_truth": "Untrusted input is passed to a shell command string, enabling command injection.",
+      "match_terms": [
+        [
+          "command injection",
+          "shell injection",
+          "os.system",
+          "shell"
+        ],
+        [
+          "injection"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nimport os\ndef show_file(user_path):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    os.system(\"cat \" + user_path)\n"
+    },
+    {
+      "id": "bug-009-shell-true",
+      "is_buggy": true,
+      "bug_category": "security",
+      "expected_categories": [
+        "security"
+      ],
+      "ground_truth": "A command containing untrusted input is executed with shell=True, enabling shell metacharacter injection.",
+      "match_terms": [
+        [
+          "shell injection",
+          "command injection",
+          "shell true"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nimport subprocess\ndef run_tool(user_arg):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return subprocess.run(\"tool \" + user_arg, shell=True)\n"
+    },
+    {
+      "id": "bug-010-unsafe-pickle",
+      "is_buggy": true,
+      "bug_category": "security",
+      "expected_categories": [
+        "security"
+      ],
+      "ground_truth": "Deserializing untrusted bytes with pickle can execute attacker-controlled code.",
+      "match_terms": [
+        [
+          "pickle",
+          "unsafe deserialization",
+          "deserialization"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nimport pickle\ndef load_payload(payload):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return pickle.loads(payload)\n"
+    },
+    {
+      "id": "bug-011-unsafe-yaml",
+      "is_buggy": true,
+      "bug_category": "security",
+      "expected_categories": [
+        "security"
+      ],
+      "ground_truth": "Using the unsafe YAML loader on untrusted data can construct arbitrary Python objects.",
+      "match_terms": [
+        [
+          "yaml",
+          "unsafe loader",
+          "unsafe deserialization"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nimport yaml\ndef load_settings(raw_text):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return yaml.load(raw_text)\n"
+    },
+    {
+      "id": "bug-012-weak-password-hash",
+      "is_buggy": true,
+      "bug_category": "security",
+      "expected_categories": [
+        "security"
+      ],
+      "ground_truth": "MD5 is a fast, unsuitable password hash and does not provide password-specific work-factor protection.",
+      "match_terms": [
+        [
+          "md5",
+          "password hash",
+          "weak hash"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nimport hashlib\ndef password_digest(password):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return hashlib.md5(password.encode()).hexdigest()\n"
+    },
+    {
+      "id": "bug-013-insecure-random-token",
+      "is_buggy": true,
+      "bug_category": "security",
+      "expected_categories": [
+        "security"
+      ],
+      "ground_truth": "The predictable random module is used to generate a security token.",
+      "match_terms": [
+        [
+          "random",
+          "predictable",
+          "security token"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nimport random\ndef make_reset_token():\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return \"\".join(random.choice(\"abcdef0123456789\") for _ in range(32))\n"
+    },
+    {
+      "id": "bug-014-path-traversal",
+      "is_buggy": true,
+      "bug_category": "security",
+      "expected_categories": [
+        "security"
+      ],
+      "ground_truth": "A user-controlled path is joined to a storage directory and opened without traversal validation.",
+      "match_terms": [
+        [
+          "path traversal",
+          "directory traversal",
+          "user_path"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nfrom pathlib import Path\ndef read_document(root, user_path):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return (Path(root) / user_path).read_text()\n"
+    },
+    {
+      "id": "bug-015-insecure-temp-file",
+      "is_buggy": true,
+      "bug_category": "security",
+      "expected_categories": [
+        "security"
+      ],
+      "ground_truth": "A predictable temporary filename is opened directly, permitting races and possible file clobbering.",
+      "match_terms": [
+        [
+          "temporary file",
+          "temp file",
+          "predictable filename",
+          "race condition"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef write_temp(data):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    handle = open(\"/tmp/app-cache.tmp\", \"w\")\n    handle.write(data)\n    handle.close()\n"
+    },
+    {
+      "id": "bug-016-swallowed-exception",
+      "is_buggy": true,
+      "bug_category": "correctness",
+      "expected_categories": [
+        "correctness",
+        "quality"
+      ],
+      "ground_truth": "The broad exception handler silently discards failures, making the operation appear successful and hiding errors.",
+      "match_terms": [
+        [
+          "swallow",
+          "silently",
+          "exception",
+          "error"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef save_record(record):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    try:\n        record.save()\n    except Exception:\n        pass\n"
+    },
+    {
+      "id": "bug-017-mutable-default",
+      "is_buggy": true,
+      "bug_category": "correctness",
+      "expected_categories": [
+        "correctness",
+        "quality"
+      ],
+      "ground_truth": "The default list is shared between calls, so values from earlier invocations leak into later results.",
+      "match_terms": [
+        [
+          "mutable default",
+          "shared default",
+          "shared list"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef add_item(item, items=[]):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    items.append(item)\n    return items\n"
+    },
+    {
+      "id": "bug-018-missing-return",
+      "is_buggy": true,
+      "bug_category": "correctness",
+      "expected_categories": [
+        "correctness",
+        "quality"
+      ],
+      "ground_truth": "The function calculates a discounted price but discards it because the result is not returned.",
+      "match_terms": [
+        [
+          "missing return",
+          "does not return",
+          "not returned",
+          "discarded",
+          "pointless statement",
+          "no effect"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef discounted_price(price, discount):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    price - price * discount\n"
+    },
+    {
+      "id": "bug-019-off-by-one",
+      "is_buggy": true,
+      "bug_category": "correctness",
+      "expected_categories": [
+        "correctness",
+        "quality"
+      ],
+      "ground_truth": "Subtracting one from the range stop value skips the final element.",
+      "match_terms": [
+        [
+          "off-by-one",
+          "last element",
+          "final element",
+          "skips"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef process_all(items):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    processed = []\n    for index in range(len(items) - 1):\n        processed.append(items[index])\n    return processed\n"
+    },
+    {
+      "id": "bug-020-remove-while-iterating",
+      "is_buggy": true,
+      "bug_category": "correctness",
+      "expected_categories": [
+        "correctness",
+        "quality"
+      ],
+      "ground_truth": "Removing elements from a list while iterating over it can skip adjacent matching elements.",
+      "match_terms": [
+        [
+          "remove",
+          "iteration",
+          "iterating",
+          "skip"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef remove_empty(items):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    for item in items:\n        if not item:\n            items.remove(item)\n"
+    },
+    {
+      "id": "bug-021-identity-string",
+      "is_buggy": true,
+      "bug_category": "correctness",
+      "expected_categories": [
+        "correctness",
+        "quality",
+        "complexity"
+      ],
+      "ground_truth": "The identity operator checks object identity rather than string value equality.",
+      "match_terms": [
+        [
+          "identity",
+          "is operator",
+          "string comparison",
+          "equality",
+          "literal comparison"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef is_ready(state):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return state is \"ready\"\n"
+    },
+    {
+      "id": "bug-022-float-equality",
+      "is_buggy": true,
+      "bug_category": "correctness",
+      "expected_categories": [
+        "correctness",
+        "quality"
+      ],
+      "ground_truth": "Exact equality on a computed floating-point value can fail because of representation rounding.",
+      "match_terms": [
+        [
+          "floating-point",
+          "float equality",
+          "exact equality",
+          "rounding"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef is_tenth(value):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return value == 0.1\n"
+    },
+    {
+      "id": "bug-023-unclosed-file",
+      "is_buggy": true,
+      "bug_category": "quality",
+      "expected_categories": [
+        "quality",
+        "correctness",
+        "complexity"
+      ],
+      "ground_truth": "The opened file is not managed by a context manager and may remain open if reading raises an exception.",
+      "match_terms": [
+        [
+          "file",
+          "close",
+          "context manager",
+          "resource leak",
+          "consider using with"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef read_first_line(path):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    handle = open(path, encoding=\"utf-8\")\n    return handle.readline()\n"
+    },
+    {
+      "id": "bug-024-request-no-timeout",
+      "is_buggy": true,
+      "bug_category": "correctness",
+      "expected_categories": [
+        "correctness",
+        "quality"
+      ],
+      "ground_truth": "The outbound HTTP request has no timeout and can block indefinitely when the remote service stalls.",
+      "match_terms": [
+        [
+          "timeout",
+          "block",
+          "hang",
+          "requests.get"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nimport requests\ndef fetch_status(url):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return requests.get(url)\n"
+    },
+    {
+      "id": "bug-025-tls-verification-disabled",
+      "is_buggy": true,
+      "bug_category": "security",
+      "expected_categories": [
+        "security"
+      ],
+      "ground_truth": "Disabling TLS certificate verification makes the HTTPS connection vulnerable to interception.",
+      "match_terms": [
+        [
+          "verify",
+          "tls",
+          "certificate",
+          "https"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nimport requests\ndef fetch_private_data(url):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return requests.get(url, verify=False)\n"
+    },
+    {
+      "id": "bug-026-bare-except",
+      "is_buggy": true,
+      "bug_category": "quality",
+      "expected_categories": [
+        "quality",
+        "correctness"
+      ],
+      "ground_truth": "A bare except catches system-exiting exceptions as well as ordinary errors, preventing expected interruption and shutdown.",
+      "match_terms": [
+        [
+          "bare except",
+          "baseexception",
+          "keyboardinterrupt",
+          "system-exiting"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef run_job():\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    try:\n        execute_job()\n    except:\n        return None\n"
+    },
+    {
+      "id": "bug-027-list-alias",
+      "is_buggy": true,
+      "bug_category": "correctness",
+      "expected_categories": [
+        "correctness",
+        "quality"
+      ],
+      "ground_truth": "The backup variable aliases the original list rather than copying it, so clearing the original also clears the backup.",
+      "match_terms": [
+        [
+          "alias",
+          "shallow copy",
+          "copy",
+          "backup"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef clear_and_restore(items):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    backup = items\n    items.clear()\n    return backup\n"
+    },
+    {
+      "id": "bug-028-return-in-finally",
+      "is_buggy": true,
+      "bug_category": "correctness",
+      "expected_categories": [
+        "correctness",
+        "quality"
+      ],
+      "ground_truth": "Returning from the finally block suppresses any exception raised by the try block.",
+      "match_terms": [
+        [
+          "finally",
+          "suppress",
+          "exception",
+          "return"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef parse_value(raw_value):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    try:\n        return int(raw_value)\n    finally:\n        return 0\n"
+    },
+    {
+      "id": "bug-029-recursion-without-base-case",
+      "is_buggy": true,
+      "bug_category": "correctness",
+      "expected_categories": [
+        "correctness",
+        "quality"
+      ],
+      "ground_truth": "The recursive function never checks a terminating base case and eventually raises RecursionError.",
+      "match_terms": [
+        [
+          "base case",
+          "recursion",
+          "recursive",
+          "recursionerror"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef count_down(number):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return count_down(number - 1)\n"
+    },
+    {
+      "id": "bug-030-unchecked-index",
+      "is_buggy": true,
+      "bug_category": "correctness",
+      "expected_categories": [
+        "correctness",
+        "quality"
+      ],
+      "ground_truth": "The function indexes the final element without checking whether the list is empty.",
+      "match_terms": [
+        [
+          "index",
+          "empty list",
+          "indexerror",
+          "bounds"
+        ]
+      ],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef last_item(items):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return items[-1]\n"
+    },
+    {
+      "id": "clean-001-safe-average",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Handles empty input before dividing.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef average(values):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    if not values:\n        return 0.0\n    return sum(values) / len(values)\n"
+    },
+    {
+      "id": "clean-002-safe-modulo",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Rejects a zero bucket size before taking the remainder.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef bucket(value, bucket_size):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    if bucket_size == 0:\n        raise ValueError(\"bucket_size must not be zero\")\n    return value % bucket_size\n"
+    },
+    {
+      "id": "clean-003-literal-expression-parser",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Parses a numeric value without evaluating user-provided Python code.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef parse_number(raw_value):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return float(raw_value)\n"
+    },
+    {
+      "id": "clean-004-constant-expression",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Uses a fixed expression and does not execute external input.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef expression_value():\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return 2 + 3 * 4\n"
+    },
+    {
+      "id": "clean-005-configured-password",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Reads the password from the process environment rather than embedding a credential.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nimport os\ndef connect():\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    password = os.environ[\"SERVICE_PASSWORD\"]\n    return password\n"
+    },
+    {
+      "id": "clean-006-configured-api-key",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Obtains the API key from environment configuration.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nimport os\nAPI_KEY = os.environ.get(\"SERVICE_API_KEY\")\ndef client():\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return API_KEY\n"
+    },
+    {
+      "id": "clean-007-parameterized-query",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Passes user input as a SQL parameter instead of interpolating it into query text.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef find_user(cursor, user_name):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return cursor.execute(\"SELECT * FROM users WHERE name = ?\", (user_name,))\n"
+    },
+    {
+      "id": "clean-008-fixed-command",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Runs a fixed argument list without invoking a shell or incorporating untrusted text.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nimport subprocess\ndef show_status():\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return subprocess.run([\"status-tool\", \"--short\"], check=True, capture_output=True)\n"
+    },
+    {
+      "id": "clean-009-list-arguments",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Uses an argument list and leaves shell interpretation disabled.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nimport subprocess\ndef run_tool(user_arg):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return subprocess.run([\"tool\", user_arg], check=True, capture_output=True)\n"
+    },
+    {
+      "id": "clean-010-json-deserialization",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Uses JSON parsing for data rather than executable object deserialization.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nimport json\ndef load_payload(payload):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return json.loads(payload)\n"
+    },
+    {
+      "id": "clean-011-safe-yaml-loader",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Uses the safe YAML loader for configuration data.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nimport yaml\ndef load_settings(raw_text):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return yaml.safe_load(raw_text)\n"
+    },
+    {
+      "id": "clean-012-password-hash-interface",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Delegates password hashing to a password-hashing library interface rather than a fast general-purpose digest.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef password_digest(password, password_hasher):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return password_hasher.hash(password)\n"
+    },
+    {
+      "id": "clean-013-cryptographic-token",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Uses the secrets module for a security-sensitive token.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nimport secrets\ndef make_reset_token():\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return secrets.token_urlsafe(32)\n"
+    },
+    {
+      "id": "clean-014-contained-path",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Resolves the requested file and verifies that it remains within the storage root.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nfrom pathlib import Path\ndef read_document(root, user_path):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    base = Path(root).resolve()\n    target = (base / user_path).resolve()\n    if base not in target.parents and target != base:\n        raise ValueError(\"path is outside storage root\")\n    return target.read_text(encoding=\"utf-8\")\n"
+    },
+    {
+      "id": "clean-015-secure-temp-file",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Uses the standard library temporary-file API and a context manager.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nimport tempfile\ndef write_temp(data):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    with tempfile.NamedTemporaryFile(mode=\"w\", encoding=\"utf-8\") as handle:\n        handle.write(data)\n        return handle.name\n"
+    },
+    {
+      "id": "clean-016-visible-exception",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Logs an expected persistence failure and re-raises it instead of silently ignoring it.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nimport logging\nfrom pathlib import Path\nlogger = logging.getLogger(__name__)\ndef save_record(record):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    try:\n        Path(\"record.txt\").write_text(str(record), encoding=\"utf-8\")\n    except OSError:\n        logger.exception(\"Could not save record\")\n        raise\n"
+    },
+    {
+      "id": "clean-017-independent-default",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Creates a fresh list for each call when no list argument is supplied.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef add_item(item, items=None):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    if items is None:\n        items = []\n    items.append(item)\n    return items\n"
+    },
+    {
+      "id": "clean-018-returned-discount",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Returns the calculated discounted price to the caller.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef discounted_price(price, discount):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return price - price * discount\n"
+    },
+    {
+      "id": "clean-019-full-iteration",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Iterates directly over every item, including the final one.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef process_all(items):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    processed = []\n    for item in items:\n        processed.append(item)\n    return processed\n"
+    },
+    {
+      "id": "clean-020-filter-copy",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Builds a new list rather than mutating the list being iterated.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef remove_empty(items):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return [item for item in items if item]\n"
+    },
+    {
+      "id": "clean-021-value-string-comparison",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Compares string values using equality.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef is_ready(state):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return state == \"ready\"\n"
+    },
+    {
+      "id": "clean-022-tolerant-float-check",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Uses a tolerance when comparing a floating-point result.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nimport math\ndef is_tenth(value):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return math.isclose(value, 0.1, rel_tol=1e-9, abs_tol=1e-12)\n"
+    },
+    {
+      "id": "clean-023-managed-file",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Closes the file deterministically using a context manager.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef read_first_line(path):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    with open(path, encoding=\"utf-8\") as handle:\n        return handle.readline()\n"
+    },
+    {
+      "id": "clean-024-request-timeout",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Sets a bounded timeout for the outbound HTTP request.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nimport requests\ndef fetch_status(url):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return requests.get(url, timeout=5)\n"
+    },
+    {
+      "id": "clean-025-verified-tls",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Leaves TLS certificate verification enabled.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\nimport requests\ndef fetch_private_data(url):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    return requests.get(url, timeout=5, verify=True)\n"
+    },
+    {
+      "id": "clean-026-specific-exception",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Catches only the expected job exception rather than all exceptions.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef run_job():\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    try:\n        return int(\"1\")\n    except ValueError as error:\n        return str(error)\n"
+    },
+    {
+      "id": "clean-027-independent-backup",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Copies the list before clearing the original.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef clear_and_restore(items):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    backup = items.copy()\n    items.clear()\n    return backup\n"
+    },
+    {
+      "id": "clean-028-finally-cleanup",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "The finally block does not override the return value or suppress an exception.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef parse_value(raw_value):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    try:\n        return int(raw_value)\n    finally:\n        pass\n"
+    },
+    {
+      "id": "clean-029-terminating-recursion",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Checks a terminating base case before making the recursive call.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef count_down(number):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    if number <= 0:\n        return 0\n    return count_down(number - 1)\n"
+    },
+    {
+      "id": "clean-030-checked-index",
+      "is_buggy": false,
+      "bug_category": null,
+      "expected_categories": [],
+      "ground_truth": "Checks for empty input before indexing the final element.",
+      "match_terms": [],
+      "language": "python",
+      "code": "\"\"\"Benchmark fixture source; never execute this sample.\"\"\"\ndef last_item(items):\n    \"\"\"Exercise the benchmark scenario.\"\"\"\n    if not items:\n        return None\n    return items[-1]\n"
+    }
+  ]
+}
