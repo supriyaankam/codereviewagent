@@ -513,10 +513,15 @@ def _build_user_prompt(
     else:
         memory_block = "=== TEAM MEMORY ===\nNo previous experiences found.\n"
 
-    # Truncate large code
-    code_snippet = (
-        code if len(code) <= MAX_CODE_CHARS
-        else code[:MAX_CODE_CHARS] + f"\n\n... [truncated — {len(code)-MAX_CODE_CHARS} chars omitted]"
+      # Truncate large code without changing source line numbering
+    source_code = code[:MAX_CODE_CHARS]
+
+    numbered_source = source_code
+
+    truncation_note = (
+        f"\n[Source truncated after {MAX_CODE_CHARS} characters.]"
+        if len(code) > MAX_CODE_CHARS
+        else ""
     )
 
     return f"""\
@@ -528,8 +533,12 @@ LANGUAGE: {language}
 === STATIC ANALYSIS RESULTS ==={enforcement}
 {static_summary}
 
+Source lines retain their original order and formatting.
+Count lines from 1, including blank lines, when reporting issues.
+Do not cite the truncation notice.
+
 === SOURCE CODE ===
-{code_snippet}
+{numbered_source}{truncation_note}
 
 Instructions:
 1. Analyse the code independently on its own merits.

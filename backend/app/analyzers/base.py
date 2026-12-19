@@ -37,6 +37,7 @@ class Issue:
     team_standard:  bool = False
     standard_id:    str = ""
     standard_name:  str = ""
+    detection_sources: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
@@ -51,4 +52,5 @@ class Issue:
             "team_standard":  self.team_standard,
             "standard_id":    self.standard_id,
             "standard_name":  self.standard_name,
+	    "detection_sources": self.detection_sources or [self.source],
         }

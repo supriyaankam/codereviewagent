@@ -14,6 +14,22 @@ _NON_DISTINCTIVE_TITLE_WORDS = {
     "when", "where", "with",
 }
 _ISSUE_KIND_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+         (
+        "dynamic_code_execution",
+        re.compile(
+            r"\b(?:eval|exec)\b"
+            r"|\b(?:dynamic|arbitrary)\s+code\s+execution\b"
+        ),
+    ),
+        (
+        "hardcoded_credential",
+        re.compile(
+            r"\b(?:hardcoded|hard-coded)\s+"
+            r"(?:password|credential|secret|token|api key)\b"
+            r"|\b(?:password|credential|secret|token|api key)"
+            r"\s+(?:hardcoded|hard-coded)\b"
+        ),
+    ),
     (
         "division_by_zero",
         re.compile(
@@ -229,9 +245,12 @@ def findings_equivalent(left: Any, right: Any) -> bool:
         return False
     if left_category and right_category:
         category_aliases = {"bug": "quality", "correctness": "quality"}
-        if category_aliases.get(left_category, left_category) != category_aliases.get(
-            right_category,
-            right_category,
+        categories_match = (
+            category_aliases.get(left_category, left_category)
+            == category_aliases.get(right_category, right_category)
+        )
+        if not categories_match or (
+            left_category != right_category and left_title == right_title
         ):
             return False
 

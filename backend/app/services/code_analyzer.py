@@ -10,7 +10,11 @@ from __future__ import annotations
 import logging
 
 from app.analyzers.base import Issue, Severity, Category
-from app.analyzers.finding_identity import FindingIdentity, finding_identity
+from app.analyzers.finding_identity import (
+    FindingIdentity,
+    finding_identity,
+    findings_equivalent,
+)
 from app.analyzers.language_analyzer import (
     canonical_language,
     check_language_syntax,
@@ -64,24 +68,52 @@ def _build_summary(issues: list[Issue]) -> dict:
 
 def _deduplicate(issues: list[Issue]) -> list[Issue]:
     """
-    Remove exact duplicate findings while preserving separate same-line issues.
-    Keeps the highest-severity copy.
+    Merge exact and equivalent findings across analyzers.
+    Preserve the highest severity and all detection sources.
     """
-    seen: dict[FindingIdentity, Issue] = {}
-    unidentifiable: list[Issue] = []
-    for issue in issues:
-        key = finding_identity(issue)
-        if key is None:
-            unidentifiable.append(issue)
-            continue
-        if key not in seen:
-            seen[key] = issue
-        else:
-            existing = seen[key]
-            if _SEVERITY_ORDER.get(issue.severity, 99) < _SEVERITY_ORDER.get(existing.severity, 99):
-                seen[key] = issue
-    return [*seen.values(), *unidentifiable]
+    merged: list[Issue] = []
 
+    for issue in issues:
+        sources = set(issue.detection_sources or [issue.source])
+        match_index = None
+
+        current_key = finding_identity(issue)
+
+        for index, existing in enumerate(merged):
+            existing_key = finding_identity(existing)
+
+            exact_match = (
+                current_key is not None
+                and current_key == existing_key
+            )
+
+            equivalent_match = findings_equivalent(existing, issue)
+
+            if exact_match or equivalent_match:
+                match_index = index
+                break
+
+        if match_index is None:
+            issue.detection_sources = sorted(sources)
+            merged.append(issue)
+            continue
+
+        existing = merged[match_index]
+        all_sources = set(
+            existing.detection_sources or [existing.source]
+        )
+        all_sources.update(sources)
+
+        if (
+            _SEVERITY_ORDER.get(issue.severity, 99)
+            < _SEVERITY_ORDER.get(existing.severity, 99)
+        ):
+            issue.detection_sources = sorted(all_sources)
+            merged[match_index] = issue
+        else:
+            existing.detection_sources = sorted(all_sources)
+
+    return merged
 
 def _prefer_team_standard_findings(issues: list[Issue]) -> list[Issue]:
     team_lines = {
