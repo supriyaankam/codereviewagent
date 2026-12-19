@@ -410,3 +410,42 @@ redistributing this project.
 ---
 
 *Built with â¤ï¸ using React, FastAPI, Firebase, Groq, and Google Gemini*
+
+---
+
+## 📊 R2 – Benchmark Evaluation
+
+CodeGuard AI evaluates its static analyzer and AI-assisted code review using a benchmark dataset of 60 Python samples (30 buggy and 30 clean).
+
+### Evaluation Results
+
+| Metric | Static Only | AI + Static |
+|---|---:|---:|
+| True Positives | 21 | 23 |
+| False Positives | 2 | 8 |
+| True Negatives | 28 | 22 |
+| False Negatives | 9 | 7 |
+| Detection Rate | 70.0% | 76.7% |
+| False Positive Rate | 6.7% | 26.7% |
+
+### AI Reliability
+
+- AI available: 40/60 samples (66.7%).
+- AI unavailable: 20/60 samples (33.3%).
+- AI line-reference audit: 9/9 valid (100%).
+
+### Evaluation Observations
+
+- Static analysis met both configured targets: detection rate of at least 70% and false-positive rate of at most 25%.
+- AI + Static improved detection from 70.0% to 76.7%.
+- AI + Static false-positive rate increased to 26.7%, exceeding the configured 25% target.
+- Combined evaluation is inconclusive because AI was unavailable for 20 samples.
+- AI-unavailable results are not counted as AI detections; static findings are retained.
+- Line-reference validation checks that cited lines exist and are nonblank; it does not prove semantic correctness.
+- Benchmark source code is analyzed as text and is never executed.
+
+### Detailed Benchmark Reports
+
+- [R2 Benchmark Report](backend/reports/r2-benchmark.md)
+- [R2 Benchmark JSON](backend/reports/r2-benchmark.json)
+- [Benchmark Dataset Manifest](backend/benchmarks/manifest.json)
