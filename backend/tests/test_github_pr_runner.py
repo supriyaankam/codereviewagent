@@ -2,10 +2,15 @@
 import os
 import socket
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
-from scripts.github_pr_runner import persist_review_findings
+from scripts.github_pr_runner import (
+    GitHubAPIError,
+    _batch_was_published,
+    persist_review_findings,
+    publish_pull_request_review,
+)
 
 
 class GitHubPRRunnerIngestionTests(unittest.TestCase):
@@ -48,7 +53,6 @@ class GitHubPRRunnerIngestionTests(unittest.TestCase):
                 level="WARNING",
             ) as logs,
         ):
-            # DNS failure should not raise an exception.
             persist_review_findings(
                 self.pull_request,
                 "a" * 40,
@@ -87,6 +91,131 @@ class GitHubPRRunnerIngestionTests(unittest.TestCase):
                     "a" * 40,
                     self.review_result,
                 )
+
+
+class GitHubPRRunnerPublishingTests(unittest.TestCase):
+
+    def setUp(self):
+        self.comment = {
+            "path": "example.py",
+            "line": 5,
+            "side": "RIGHT",
+            "body": "Test finding",
+        }
+
+        self.client = Mock()
+
+    def test_batch_was_published(self):
+        before = []
+
+        after = [
+            {
+                "path": "example.py",
+                "line": 5,
+                "body": "Test finding",
+            }
+        ]
+
+        self.assertTrue(
+            _batch_was_published(
+                before,
+                after,
+                [self.comment],
+            )
+        )
+
+    def test_batch_not_published(self):
+        self.assertFalse(
+            _batch_was_published(
+                [],
+                [],
+                [self.comment],
+            )
+        )
+
+    def test_504_but_published_comments_are_confirmed(self):
+        self.client.get_pull_request_review_comments.side_effect = [
+            [],
+            [
+                {
+                    "path": "example.py",
+                    "line": 5,
+                    "body": "Test finding",
+                }
+            ],
+        ]
+
+        self.client.create_pull_request_review.side_effect = (
+            GitHubAPIError("GitHub API error 504: Gateway Timeout")
+        )
+
+        with self.assertLogs(
+            "codeguard.github_runner",
+            level="WARNING",
+        ):
+            result = publish_pull_request_review(
+                client=self.client,
+                owner="owner",
+                repo="repo",
+                pull_number=7,
+                head_sha="a" * 40,
+                comments=[self.comment],
+                summary="Test summary",
+            )
+
+        self.assertEqual(result, 1)
+
+        # Verify that the review POST was not repeated.
+        self.client.create_pull_request_review.assert_called_once()
+
+    def test_504_without_published_comments_fails_safely(self):
+        self.client.get_pull_request_review_comments.side_effect = [
+            [],
+            [],
+        ]
+
+        self.client.create_pull_request_review.side_effect = (
+            GitHubAPIError("GitHub API error 504: Gateway Timeout")
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "No retry attempted",
+        ):
+            publish_pull_request_review(
+                client=self.client,
+                owner="owner",
+                repo="repo",
+                pull_number=7,
+                head_sha="a" * 40,
+                comments=[self.comment],
+                summary="Test summary",
+            )
+
+        self.client.create_pull_request_review.assert_called_once()
+
+    def test_non_504_error_is_not_swallowed(self):
+        self.client.get_pull_request_review_comments.return_value = []
+
+        self.client.create_pull_request_review.side_effect = (
+            GitHubAPIError("GitHub API error 403: Forbidden")
+        )
+
+        with self.assertRaisesRegex(
+            GitHubAPIError,
+            "403",
+        ):
+            publish_pull_request_review(
+                client=self.client,
+                owner="owner",
+                repo="repo",
+                pull_number=7,
+                head_sha="a" * 40,
+                comments=[self.comment],
+                summary="Test summary",
+            )
+
+        self.client.create_pull_request_review.assert_called_once()
 
 
 if __name__ == "__main__":

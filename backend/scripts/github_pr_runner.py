@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import sys
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -67,6 +68,50 @@ def split_comment_batches(
         comments[index:index + batch_size]
         for index in range(0, len(comments), batch_size)
     ]
+
+
+def _comment_identity(
+    comment: dict[str, Any],
+) -> tuple[str, int, str]:
+    """Return stable fields identifying a GitHub inline comment."""
+
+    line = comment.get("line") or comment.get("original_line") or 0
+
+    try:
+        line_number = int(line)
+    except (TypeError, ValueError):
+        line_number = 0
+
+    return (
+        str(comment.get("path", "")),
+        line_number,
+        str(comment.get("body", "")).strip(),
+    )
+
+
+def _batch_was_published(
+    before: list[dict[str, Any]],
+    after: list[dict[str, Any]],
+    batch: list[dict[str, Any]],
+) -> bool:
+    """Check whether every comment in a batch appeared after submission."""
+
+    before_counts = Counter(
+        _comment_identity(comment) for comment in before
+    )
+    after_counts = Counter(
+        _comment_identity(comment) for comment in after
+    )
+    expected_counts = Counter(
+        _comment_identity(comment) for comment in batch
+    )
+
+    new_counts = after_counts - before_counts
+
+    return all(
+        new_counts[identity] >= count
+        for identity, count in expected_counts.items()
+    )
 
 
 def build_pr_summary(
@@ -207,14 +252,88 @@ def publish_pull_request_review(
             len(batch),
         )
 
-        response = client.create_pull_request_review(
-            owner=owner,
-            repo=repo,
-            pull_number=pull_number,
-            commit_id=head_sha,
-            comments=batch,
-            body=review_body,
-        )
+        # Take a snapshot before submitting the review.
+        # This lets us distinguish newly published comments
+        # from comments that already existed on the PR.
+        try:
+            comments_before = client.get_pull_request_review_comments(
+                owner=owner,
+                repo=repo,
+                pull_number=pull_number,
+            )
+
+        except GitHubAPIError as exc:
+            logger.warning(
+                "Could not snapshot existing PR comments: %s",
+                exc,
+            )
+            comments_before = None
+
+        try:
+            response = client.create_pull_request_review(
+                owner=owner,
+                repo=repo,
+                pull_number=pull_number,
+                commit_id=head_sha,
+                comments=batch,
+                body=review_body,
+            )
+
+        except GitHubAPIError as exc:
+            # Only handle HTTP 504 specially.
+            # Other GitHub API errors must propagate normally.
+            if "504" not in str(exc):
+                raise
+
+            logger.warning(
+                "GitHub returned HTTP 504. Checking whether batch %s "
+                "was already published.",
+                batch_index + 1,
+            )
+
+            # Without a baseline snapshot, we cannot safely determine
+            # whether these comments were newly published.
+            if comments_before is None:
+                raise RuntimeError(
+                    "GitHub review returned HTTP 504 and existing "
+                    "comments could not be checked. No retry attempted."
+                ) from exc
+
+            # Check GitHub again to verify publication.
+            try:
+                comments_after = client.get_pull_request_review_comments(
+                    owner=owner,
+                    repo=repo,
+                    pull_number=pull_number,
+                )
+
+            except GitHubAPIError as verify_error:
+                raise RuntimeError(
+                    "GitHub review returned HTTP 504 and publication "
+                    "could not be verified. No retry attempted."
+                ) from verify_error
+
+            # Count comments added after the original snapshot.
+            if not _batch_was_published(
+                comments_before,
+                comments_after,
+                batch,
+            ):
+                raise RuntimeError(
+                    "GitHub review returned HTTP 504, and all expected "
+                    "comments could not be confirmed. No retry attempted."
+                ) from exc
+
+            logger.warning(
+                "Confirmed that GitHub published review batch %s "
+                "despite the HTTP 504 response.",
+                batch_index + 1,
+            )
+
+            # Treat the confirmed publication as successful.
+            response = {
+                "id": "confirmed-after-timeout",
+            }
 
         if not isinstance(response, dict):
             raise GitHubAPIError(
