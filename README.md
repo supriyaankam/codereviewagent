@@ -449,3 +449,26 @@ CodeGuard AI evaluates its static analyzer and AI-assisted code review using a b
 - [R2 Benchmark Report](backend/reports/r2-benchmark.md)
 - [R2 Benchmark JSON](backend/reports/r2-benchmark.json)
 - [Benchmark Dataset Manifest](backend/benchmarks/manifest.json)
+
+---
+
+## NFR Verification (20 December 2026)
+
+| Requirement | Verified result | Status |
+|---|---|---|
+| Backend tests | 615 run, 2 skipped, 0 failures | Pass |
+| Backend coverage | 78% total, branch measurement enabled | Pass |
+| Frontend tests | 83 passed, 0 failures | Pass |
+| Frontend lint | Completed without errors | Pass |
+| Frontend production build | Successful | Pass |
+| GitHub API integration tests | Real FastAPI routes, mocked external services | Pass |
+| 300-line static analysis | Maximum 0.636 seconds | Pass |
+| 300-line AI-assisted review | Provider quota prevented successful runs | Pending |
+
+### Performance benchmark
+
+Three runs measured static analysis at an average of 0.453 seconds and a maximum of 0.636 seconds.
+
+AI-assisted review performance against the 60-second target remains unverified because Groq and Gemini returned quota errors. These results measure analysis services, not complete end-to-end GitHub workflows.
+
+Detailed reports are stored in `backend/reports/`.
