@@ -23,6 +23,11 @@ API_VERSION = "2022-11-28"
 MAX_FILE_BYTES = 1_000_000
 VERIFICATION_WORKFLOW_FILE = "codeguard-r3-verify.yml"
 
+# Retry settings for GitHub rate limits.
+MAX_RATE_LIMIT_RETRIES = 2
+DEFAULT_RATE_LIMIT_WAIT = 60
+MAX_AUTOMATIC_RATE_LIMIT_WAIT = 120
+
 
 class GitHubAPIError(RuntimeError):
     """Raised when a GitHub API request fails."""
@@ -60,92 +65,184 @@ class GitHubClient:
             headers["Content-Type"] = "application/json"
             data = json.dumps(payload).encode("utf-8")
 
-        request = Request(
-            url,
-            data=data,
-            headers=headers,
-            method=method.upper(),
-        )
+        for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
+            request = Request(
+                url,
+                data=data,
+                headers=headers,
+                method=method.upper(),
+            )
 
-        try:
-            with urlopen(request, timeout=30) as response:
-                response_data = response.read()
-
-                if not response_data:
-                    return {}
-
-                return json.loads(response_data.decode("utf-8"))
-
-        except HTTPError as exc:
-            # Read GitHub's response body to identify the actual failure.
             try:
-                error_body = exc.read().decode(
-                    "utf-8",
-                    errors="replace",
-                )
-                error_data = json.loads(error_body)
+                with urlopen(request, timeout=30) as response:
+                    response_data = response.read()
 
-                if isinstance(error_data, dict):
-                    error_message = error_data.get(
-                        "message",
-                        "No error message provided by GitHub.",
+                    if not response_data:
+                        return {}
+
+                    return json.loads(response_data.decode("utf-8"))
+
+            except HTTPError as exc:
+                # Read GitHub's response body to identify the actual failure.
+                try:
+                    error_body = exc.read().decode(
+                        "utf-8",
+                        errors="replace",
+                    )
+                    error_data = json.loads(error_body)
+
+                    if isinstance(error_data, dict):
+                        error_message = error_data.get(
+                            "message",
+                            "No error message provided by GitHub.",
+                        )
+
+                        api_errors = error_data.get("errors")
+
+                        if api_errors:
+                            error_details = json.dumps(api_errors)
+                            error_message = (
+                                f"{error_message} "
+                                f"Details: {error_details[:1000]}"
+                            )
+                    else:
+                        error_message = (
+                            "GitHub returned an unexpected error."
+                        )
+
+                except (
+                    json.JSONDecodeError,
+                    AttributeError,
+                    OSError,
+                ):
+                    error_message = (
+                        "Unable to read GitHub error details."
                     )
 
-                    api_errors = error_data.get("errors")
+                response_headers = exc.headers or {}
+                message_lower = error_message.lower()
 
-                    if api_errors:
-                        error_details = json.dumps(api_errors)
-                        error_message = (
-                            f"{error_message} Details: {error_details[:1000]}"
-                        )
-                else:
-                    error_message = "GitHub returned an unexpected error."
-
-            except (json.JSONDecodeError, AttributeError, OSError):
-                error_message = (
-                    "Unable to read GitHub error details."
+                remaining = response_headers.get(
+                    "X-RateLimit-Remaining"
                 )
 
-            request_id = (
-                exc.headers.get("X-GitHub-Request-Id", "unavailable")
-                if exc.headers
-                else "unavailable"
-            )
+                is_secondary_limit = (
+                    exc.code == 403
+                    and "secondary rate limit" in message_lower
+                )
 
-            logger.error(
-                "GitHub API returned HTTP %s for %s %s. "
-                "Message: %s. Request ID: %s",
-                exc.code,
-                method.upper(),
-                endpoint,
-                error_message,
-                request_id,
-            )
+                is_primary_limit = (
+                    exc.code == 403
+                    and "rate limit" in message_lower
+                    and remaining == "0"
+                )
 
-            raise GitHubAPIError(
-                f"GitHub API error {exc.code}: {error_message} "
-                f"(Request ID: {request_id})"
-            ) from exc
+                is_rate_limited = (
+                    is_secondary_limit or is_primary_limit
+                )
 
-        except (URLError, TimeoutError) as exc:
-            logger.error(
-                "GitHub API connection failed: %s",
-                exc,
-            )
+                if (
+                    is_rate_limited
+                    and attempt < MAX_RATE_LIMIT_RETRIES
+                ):
+                    retry_after = response_headers.get("Retry-After")
+                    reset_at = response_headers.get(
+                        "X-RateLimit-Reset"
+                    )
 
-            raise GitHubAPIError(
-                "Unable to connect to GitHub API."
-            ) from exc
+                    delay: int | None = None
 
-        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-            logger.error(
-                "GitHub API returned an invalid response for %s",
-                endpoint,
-            )
+                    if retry_after:
+                        try:
+                            delay = max(0, int(retry_after))
+                        except (ValueError, TypeError):
+                            delay = None
 
-            raise GitHubAPIError(
-                "GitHub API returned an invalid response."
-            ) from exc
+                    if (
+                        delay is None
+                        and reset_at
+                        and is_primary_limit
+                    ):
+                        try:
+                            delay = max(
+                                0,
+                                int(reset_at) - int(time.time()),
+                            )
+                        except (ValueError, TypeError):
+                            delay = None
+
+                    if delay is None:
+                        delay = (
+                            DEFAULT_RATE_LIMIT_WAIT * (attempt + 1)
+                        )
+
+                    if delay <= MAX_AUTOMATIC_RATE_LIMIT_WAIT:
+                        logger.warning(
+                            "GitHub rate limit detected for %s %s. "
+                            "Waiting %s seconds before retry "
+                            "(attempt %s/%s).",
+                            method.upper(),
+                            endpoint,
+                            delay,
+                            attempt + 1,
+                            MAX_RATE_LIMIT_RETRIES,
+                        )
+
+                        time.sleep(delay)
+                        continue
+
+                    logger.error(
+                        "GitHub rate limit requires a wait of %s "
+                        "seconds. Automatic retry skipped.",
+                        delay,
+                    )
+
+                request_id = response_headers.get(
+                    "X-GitHub-Request-Id",
+                    "unavailable",
+                )
+
+                logger.error(
+                    "GitHub API returned HTTP %s for %s %s. "
+                    "Message: %s. Request ID: %s",
+                    exc.code,
+                    method.upper(),
+                    endpoint,
+                    error_message,
+                    request_id,
+                )
+
+                raise GitHubAPIError(
+                    f"GitHub API error {exc.code}: {error_message} "
+                    f"(Request ID: {request_id})"
+                ) from exc
+
+            except (URLError, TimeoutError) as exc:
+                logger.error(
+                    "GitHub API connection failed: %s",
+                    exc,
+                )
+
+                raise GitHubAPIError(
+                    "Unable to connect to GitHub API."
+                ) from exc
+
+            except (
+                json.JSONDecodeError,
+                UnicodeDecodeError,
+            ) as exc:
+                logger.error(
+                    "GitHub API returned an invalid response for %s",
+                    endpoint,
+                )
+
+                raise GitHubAPIError(
+                    "GitHub API returned an invalid response."
+                ) from exc
+
+        raise GitHubAPIError(
+            "GitHub API request failed after retry attempts."
+        )
 
     def _get_paginated(
         self,
