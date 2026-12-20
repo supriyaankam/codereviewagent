@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import PropTypes from 'prop-types';
+import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import CodeComparison from '../components/CodeComparison';
 import {
@@ -30,7 +31,170 @@ import {
 import '../styles/CodeReview.css';
 
 // ── Constants ────────────────────────────────────────────────────────────────
+const CODE_REVIEW_TEXT = {
+  en: {
+    codeReview: 'Code Review',
+    description: "Paste your code and let the AI agent review it against your team's standards.",
+    newReview: 'New Review',
+    projectName: 'Project name',
+    language: 'Language',
+    selectLanguage: 'Select a language...',
+    code: 'Code',
+    pasteCode: 'Paste your code here...',
+    analyzing: 'Analyzing...',
+    reviewCode: 'Review Code',
+    reviewUpdatedCode: 'Review Updated Code',
+    restoreSource: 'Restore reviewed source',
+    originalPreserved: 'Your original reviewed source is preserved. The editor now contains the accepted proposal.',
+    tips: 'Tips',
+    reviewContext: 'Review Context',
+    beginnerMode: 'Beginner mode on',
+    beginnerExplanations: 'Beginner explanations',
+    reviewResults: 'Review Results',
+    qualityScore: 'Code quality score',
+    issuesToFix: 'Issues to Fix',
+    styleSuggestions: 'Style Suggestions',
+    noIssues: 'No issues found',
+    fixCode: 'Fix Code',
+    aiAutoFix: 'AI Auto-Fix',
+    converting: 'Converting...',
+    fixing: 'Fixing...',
+    applyCode: 'Apply proposed code to editor',
+    downloadCode: 'Download Proposed Code',
+    fixAgain: 'Fix Again',
+    original: 'Original',
+    proposed: 'Proposed Code',
+    changes: 'Changes',
+    accept: 'Accept',
+    reject: 'Reject',
+    modify: 'Modify',
+    yourDecision: 'Your decision:',
+    reason: 'Reason',
+    submitFeedback: 'Submit feedback',
+    saving: 'Saving...',
+    feedbackRecorded: 'Feedback recorded.',
+    suggestFix: 'Suggest a fix for this finding',
+    generating: 'Generating proposal...',
+    retry: 'Retry AI review',
+    retrying: 'Retrying...',
+    realIssues: 'Real Issues',
+    critical: 'Critical',
+    warnings: 'Warnings',
+    styleTips: 'Style Tips',
+    targetLanguage: 'Target Language:',
+    loading: 'Loading your saved review...',
+  },
+  te: {
+    codeReview: 'కోడ్ సమీక్ష',
+    description: 'మీ కోడ్‌ను ఇక్కడ నమోదు చేయండి. AI మీ బృంద ప్రమాణాల ప్రకారం సమీక్షిస్తుంది.',
+    newReview: 'కొత్త సమీక్ష',
+    projectName: 'ప్రాజెక్ట్ పేరు',
+    language: 'ప్రోగ్రామింగ్ భాష',
+    selectLanguage: 'భాషను ఎంచుకోండి...',
+    code: 'కోడ్',
+    pasteCode: 'మీ కోడ్‌ను ఇక్కడ నమోదు చేయండి...',
+    analyzing: 'విశ్లేషిస్తోంది...',
+    reviewCode: 'కోడ్‌ను సమీక్షించండి',
+    reviewUpdatedCode: 'నవీకరించిన కోడ్‌ను సమీక్షించండి',
+    restoreSource: 'సమీక్షించిన కోడ్‌ను తిరిగి పొందండి',
+    originalPreserved: 'మీ అసలు సమీక్షించిన కోడ్ భద్రపరచబడింది. ఎడిటర్‌లో ఆమోదించిన కోడ్ ఉంది.',
+    tips: 'సూచనలు',
+    reviewContext: 'సమీక్ష వివరాలు',
+    beginnerMode: 'ప్రారంభకుల మోడ్ ప్రారంభించబడింది',
+    beginnerExplanations: 'ప్రారంభకుల వివరణలు',
+    reviewResults: 'సమీక్ష ఫలితాలు',
+    qualityScore: 'కోడ్ నాణ్యత స్కోర్',
+    issuesToFix: 'సరిచేయాల్సిన సమస్యలు',
+    styleSuggestions: 'శైలి సూచనలు',
+    noIssues: 'సమస్యలు కనుగొనబడలేదు',
+    fixCode: 'కోడ్‌ను సరిచేయండి',
+    aiAutoFix: 'AI ఆటో ఫిక్స్',
+    converting: 'మారుస్తోంది...',
+    fixing: 'సరిచేస్తోంది...',
+    applyCode: 'సూచించిన కోడ్‌ను ఎడిటర్‌లో అమలు చేయండి',
+    downloadCode: 'సూచించిన కోడ్‌ను డౌన్‌లోడ్ చేయండి',
+    fixAgain: 'మళ్లీ సరిచేయండి',
+    original: 'అసలు కోడ్',
+    proposed: 'సూచించిన కోడ్',
+    changes: 'మార్పులు',
+    accept: 'ఆమోదించు',
+    reject: 'తిరస్కరించు',
+    modify: 'మార్చు',
+    yourDecision: 'మీ నిర్ణయం:',
+    reason: 'కారణం',
+    submitFeedback: 'అభిప్రాయాన్ని సమర్పించండి',
+    saving: 'సేవ్ అవుతోంది...',
+    feedbackRecorded: 'అభిప్రాయం నమోదు చేయబడింది.',
+    suggestFix: 'ఈ సమస్యకు పరిష్కారాన్ని సూచించండి',
+    generating: 'పరిష్కారం రూపొందుతోంది...',
+    retry: 'AI సమీక్షను మళ్లీ ప్రయత్నించండి',
+    retrying: 'మళ్లీ ప్రయత్నిస్తోంది...',
+    realIssues: 'ప్రధాన సమస్యలు',
+    critical: 'అత్యంత ముఖ్యమైనవి',
+    warnings: 'హెచ్చరికలు',
+    styleTips: 'శైలి సూచనలు',
+    targetLanguage: 'లక్ష్య భాష:',
+    loading: 'సేవ్ చేసిన సమీక్ష లోడ్ అవుతోంది...',
+  },
+  hi: {
+    codeReview: 'कोड समीक्षा',
+    description: 'अपना कोड पेस्ट करें। AI एजेंट आपकी टीम के मानकों के अनुसार इसकी समीक्षा करेगा।',
+    newReview: 'नई समीक्षा',
+    projectName: 'प्रोजेक्ट का नाम',
+    language: 'प्रोग्रामिंग भाषा',
+    selectLanguage: 'भाषा चुनें...',
+    code: 'कोड',
+    pasteCode: 'अपना कोड यहाँ पेस्ट करें...',
+    analyzing: 'विश्लेषण हो रहा है...',
+    reviewCode: 'कोड की समीक्षा करें',
+    reviewUpdatedCode: 'अपडेट किए गए कोड की समीक्षा करें',
+    restoreSource: 'समीक्षित कोड वापस लाएँ',
+    originalPreserved: 'आपका मूल समीक्षित कोड सुरक्षित है। एडिटर में स्वीकृत प्रस्ताव मौजूद है।',
+    tips: 'सुझाव',
+    reviewContext: 'समीक्षा विवरण',
+    beginnerMode: 'शुरुआती मोड चालू',
+    beginnerExplanations: 'शुरुआती लोगों के लिए व्याख्या',
+    reviewResults: 'समीक्षा परिणाम',
+    qualityScore: 'कोड गुणवत्ता स्कोर',
+    issuesToFix: 'ठीक करने वाली समस्याएँ',
+    styleSuggestions: 'स्टाइल सुझाव',
+    noIssues: 'कोई समस्या नहीं मिली',
+    fixCode: 'कोड ठीक करें',
+    aiAutoFix: 'AI ऑटो-फिक्स',
+    converting: 'बदला जा रहा है...',
+    fixing: 'ठीक किया जा रहा है...',
+    applyCode: 'प्रस्तावित कोड एडिटर में लागू करें',
+    downloadCode: 'प्रस्तावित कोड डाउनलोड करें',
+    fixAgain: 'फिर से ठीक करें',
+    original: 'मूल कोड',
+    proposed: 'प्रस्तावित कोड',
+    changes: 'बदलाव',
+    accept: 'स्वीकार करें',
+    reject: 'अस्वीकार करें',
+    modify: 'बदलें',
+    yourDecision: 'आपका निर्णय:',
+    reason: 'कारण',
+    submitFeedback: 'फीडबैक जमा करें',
+    saving: 'सेव हो रहा है...',
+    feedbackRecorded: 'फीडबैक दर्ज किया गया।',
+    suggestFix: 'इस समस्या के लिए समाधान सुझाएँ',
+    generating: 'प्रस्ताव तैयार हो रहा है...',
+    retry: 'AI समीक्षा फिर से करें',
+    retrying: 'फिर से प्रयास हो रहा है...',
+    realIssues: 'वास्तविक समस्याएँ',
+    critical: 'गंभीर',
+    warnings: 'चेतावनियाँ',
+    styleTips: 'स्टाइल सुझाव',
+    targetLanguage: 'लक्ष्य भाषा:',
+    loading: 'आपकी सेव की गई समीक्षा लोड हो रही है...',
+  },
+};
 
+function useCodeReviewText() {
+  const { language } = useLanguage();
+  const selected = CODE_REVIEW_TEXT[language] || CODE_REVIEW_TEXT.en;
+  return (key) => selected[key] || CODE_REVIEW_TEXT.en[key] || key;
+}
 const LANGUAGES = [
   'Python', 'JavaScript', 'TypeScript', 'Java', 'C#',
   'C', 'C++', 'Go', 'Rust', 'Ruby', 'PHP', 'Swift', 'Kotlin', 'Other',
@@ -100,6 +264,7 @@ const REVIEW_ISSUE_PROP_TYPE = PropTypes.shape({
 function IssueFeedbackPanel({
   issue, reviewId, userId, projectId, language, savedFeedback,
 }) {
+  const t = useCodeReviewText();
   const { currentUser } = useAuth();
   const [decision, setDecision]         = useState(savedFeedback?.decision ?? null);
   const [reason, setReason]             = useState(savedFeedback?.note ?? '');
@@ -291,6 +456,7 @@ SourceBadge.propTypes = {
 function IssueFixSuggestion({
   issue, code, language, onApply, ineffective,
 }) {
+  const t = useCodeReviewText();
   const { currentUser } = useAuth();
   const [loading, setLoading] = useState(false);
   const [proposal, setProposal] = useState(null);
@@ -410,6 +576,7 @@ function IssueCard({
   issue, index, reviewId, userId, projectId, language, code, beginnerMode, onApplyFix,
   savedFeedback, ineffectiveFindingKeys,
 }) {
+  const t = useCodeReviewText();
   const [open, setOpen] = useState(index < 3);
   const sev = SEVERITY_META[issue.severity] ?? SEVERITY_META.info;
   const isTeamStandard = issue.team_standard || issue.title?.toUpperCase().includes('[TEAM STANDARD]');
@@ -554,6 +721,7 @@ IssueCard.propTypes = {
  * "No issues found" is only shown when BOTH lists are empty.
  */
 function QualityScore({ qualityScore, result }) {
+  const t = useCodeReviewText();
   if (!qualityScore) return null;
   const color = qualityScore.score >= 80 ? 'success' : qualityScore.score >= 60 ? 'warning' : 'danger';
   const scorePresentation = getReviewScorePresentation({ ...result, quality_score: qualityScore });
@@ -625,6 +793,7 @@ QualityScore.propTypes = {
 function ReviewResults({
   result, userId, projectId, language, code, onApplyFix, onRetryAI, retryLoading, sourceChanged,
 }) {
+  const t = useCodeReviewText();
   const [beginnerMode, setBeginnerMode] = useState(false);
   const [retryNow, setRetryNow] = useState(Date.now());
   const riskMeta = result.overall_risk ? RISK_META[result.overall_risk] : null;
@@ -1038,6 +1207,7 @@ ReviewResults.propTypes = {
 function FixPanel({
   originalCode, language, sourceLanguage, issues, filename, reviewId, savedAutoFix, onApplyFix,
 }) {
+  const t = useCodeReviewText();
   const { currentUser } = useAuth();
   const [fixing, setFixing]         = useState(false);
   const [fixResult, setFixResult]   = useState(
@@ -1413,6 +1583,7 @@ function FixPanel({
 // ── Main page ─────────────────────────────────────────────────────────────────
 
 export default function CodeReview() {
+  const t = useCodeReviewText();
   const { currentUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 

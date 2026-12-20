@@ -1,9 +1,9 @@
-
+```jsx
 import { Navigate } from 'react-router-dom';
 import PropTypes from 'prop-types';
 import { useAuth } from '../context/AuthContext';
 
-export default function ProtectedRoute({ children, allowedRoles }) {
+function ProtectedRoute({ children, allowedRoles = null }) {
   const { currentUser, role, loading, firebaseReady } = useAuth();
 
   if (loading) {
@@ -16,14 +16,12 @@ export default function ProtectedRoute({ children, allowedRoles }) {
     );
   }
 
-  // Preserve existing development mode.
   if (!firebaseReady) return children;
 
   if (!currentUser) {
     return <Navigate to="/login" replace />;
   }
 
-  // Wait for a valid application role.
   if (!role) {
     return (
       <div className="container mt-5">
@@ -35,7 +33,6 @@ export default function ProtectedRoute({ children, allowedRoles }) {
     );
   }
 
-  // Check whether the user's role is permitted.
   if (allowedRoles && !allowedRoles.includes(role)) {
     return (
       <div className="container mt-5">
@@ -57,6 +54,5 @@ ProtectedRoute.propTypes = {
   ),
 };
 
-ProtectedRoute.defaultProps = {
-  allowedRoles: null,
-};
+export default ProtectedRoute;
+```

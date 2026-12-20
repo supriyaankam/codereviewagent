@@ -67,3 +67,9 @@ h6 { font-size: 1.0625rem; }  /* 17px */
 .bg-light {
   background-color: #f1f5f9 !important;
 }
+
+/* Prevent viewport-level overflow while allowing wide data tables to scroll locally. */
+html, body, #root { width:100%; min-width:0; max-width:100%; }
+body { overflow-x:hidden; }
+img, svg, video, canvas { max-width:100%; }
+button, input, select, textarea { max-width:100%; }

@@ -4,10 +4,12 @@ import { Eye, EyeOff } from 'lucide-react';
 import CodeGuardLogo from '../components/CodeGuardLogo';
 import { registerUser } from '../services/authService';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function Register() {
   const navigate = useNavigate();
   const { firebaseReady } = useAuth();
+  const { language, changeLanguage, t } = useLanguage();
   const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -55,6 +57,14 @@ export default function Register() {
     <div className="min-vh-100 d-flex align-items-center justify-content-center bg-light px-3">
       <div className="card shadow-sm border-0 w-100" style={{ maxWidth: 440 }}>
         <div className="card-body p-4 p-md-5">
+
+          <div className="d-flex justify-content-end mb-3">
+            <label htmlFor="auth-language" className="visually-hidden">{t('language')}</label>
+            <select id="auth-language" className="form-select form-select-sm" style={{maxWidth: 130}}
+              value={language} onChange={e => changeLanguage(e.target.value)} aria-label={t('language')}>
+              <option value="en">English</option><option value="te">తెలుగు</option><option value="hi">हिन्दी</option>
+            </select>
+          </div>
 
           {/* Header */}
           <div className="text-center mb-4">
