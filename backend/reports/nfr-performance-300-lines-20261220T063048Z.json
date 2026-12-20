@@ -1,0 +1,64 @@
+{
+  "benchmark": "CodeGuard AI 300-line performance",
+  "created_at_utc": "2026-12-20T06:30:48.657828+00:00",
+  "git_revision": "f25aa51676e95a173f3c553d20588f622a1231c4",
+  "python_version": "3.11.9",
+  "sample_language": "python",
+  "sample_lines": 300,
+  "sample_characters": 7769,
+  "runs": 3,
+  "selected_provider": "gemini",
+  "ai_provider_key_configured": true,
+  "ai_status": "not_confirmed",
+  "ai_successful_runs": 0,
+  "ai_all_runs_successful": false,
+  "summary_seconds": {
+    "static_average": 0.453,
+    "static_maximum": 0.636,
+    "ai_average": 1.011,
+    "ai_maximum": 1.437,
+    "combined_average": 1.464,
+    "combined_maximum": 1.846
+  },
+  "target_seconds": 60,
+  "static_average_meets_target": true,
+  "combined_average_meets_target": false,
+  "combined_maximum_meets_target": false,
+  "overall_performance_passed": false,
+  "individual_runs": [
+    {
+      "run": 1,
+      "static_seconds": 0.636,
+      "ai_seconds": 0.968,
+      "combined_seconds": 1.604,
+      "static_issue_count": 32,
+      "ai_issue_count": 0,
+      "ai_available": false
+    },
+    {
+      "run": 2,
+      "static_seconds": 0.409,
+      "ai_seconds": 1.437,
+      "combined_seconds": 1.846,
+      "static_issue_count": 32,
+      "ai_issue_count": 0,
+      "ai_available": false
+    },
+    {
+      "run": 3,
+      "static_seconds": 0.315,
+      "ai_seconds": 0.628,
+      "combined_seconds": 0.944,
+      "static_issue_count": 32,
+      "ai_issue_count": 0,
+      "ai_available": false
+    }
+  ],
+  "limitations": [
+    "Measures static analysis and AI review services directly.",
+    "Does not include HTTP, authentication, Firebase persistence, or memory retrieval.",
+    "AI timing includes provider latency and any provider fallback.",
+    "This is a Python sample benchmark, not a measurement of every possible PR.",
+    "Combined performance passes only when all AI review runs succeed."
+  ]
+}
