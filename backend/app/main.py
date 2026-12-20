@@ -3,20 +3,111 @@ load_dotenv()  # load .env before any other import that reads env vars
 
 import asyncio
 import logging
+import time
+from collections import defaultdict, deque
+from threading import Lock
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from firebase_admin import auth as firebase_auth
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.auth import require_authenticated_user
-from app.routers import projects, reviews, feedback, standards, analyze, review, fix, dashboard
+from app.routers import projects, reviews, feedback, standards, analyze, review, fix, dashboard, evaluation, audit
 from app.services.ai_reviewer import test_gemini_connection, test_groq_connection
-from app.services.firebase_service import firebase_health_check
+from app.services.firebase_service import firebase_health_check, create_audit_log
 from app.services.project_upload_service import cleanup_expired_uploads
 
 logger = logging.getLogger(__name__)
+
+
+class RateLimitMiddleware(BaseHTTPMiddleware):
+    WINDOW_SECONDS = 60
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.requests = defaultdict(deque)
+        self.lock = Lock()
+
+    async def dispatch(self, request: Request, call_next):
+        if request.method not in {"POST", "PUT", "PATCH", "DELETE"}:
+            return await call_next(request)
+
+        client_ip = request.client.host if request.client else "unknown"
+        path = request.url.path
+
+        ai_endpoints = {
+            "/api/analyze",
+            "/api/review",
+            "/api/evaluation/run",
+        }
+
+        is_ai_endpoint = (
+            path in ai_endpoints
+            or (
+               path.startswith("/api/fix/")
+               and not path.startswith("/api/fix/project-uploads")
+            )
+       )
+        limit = 10 if is_ai_endpoint else 60
+        category = "ai" if is_ai_endpoint else "write"
+        key = (client_ip, category)
+
+        now = time.monotonic()
+
+        with self.lock:
+            timestamps = self.requests[key]
+
+            while timestamps and now - timestamps[0] >= self.WINDOW_SECONDS:
+                timestamps.popleft()
+
+            if len(timestamps) >= limit:
+                retry_after = max(
+                    1,
+                    int(self.WINDOW_SECONDS - (now - timestamps[0])) + 1,
+                )
+                return JSONResponse(
+                    status_code=429,
+                    content={
+                        "detail": "Too many requests. Please try again later."
+                    },
+                    headers={"Retry-After": str(retry_after)},
+                )
+
+            timestamps.append(now)
+
+        response = await call_next(request)
+
+        if response.status_code < 400:
+            authorization = request.headers.get("Authorization", "")
+
+            if authorization.startswith("Bearer "):
+                try:
+                    token = authorization.split(" ", 1)[1]
+                    decoded = await asyncio.to_thread(
+                        firebase_auth.verify_id_token,
+                        token,
+                        check_revoked=True,
+                    )
+
+                    user_id = decoded.get("uid")
+
+                    if user_id:
+                        await asyncio.to_thread(
+                            create_audit_log,
+                            user_id,
+                            f"{request.method} {path}",
+                            path,
+                        )
+
+                except Exception:
+                    logger.error("Audit logging failed; audit event could not be stored.")
+        return response
+
+
 
 
 async def _cleanup_project_uploads() -> None:
@@ -47,6 +138,7 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+app.add_middleware(RateLimitMiddleware)
 
 # Allow requests from the React dev server (ports 3000 and 3001)
 app.add_middleware(
@@ -71,6 +163,9 @@ app.include_router(analyze.router)
 app.include_router(review.router)
 app.include_router(fix.router)
 app.include_router(dashboard.router)
+app.include_router(evaluation.router)
+app.include_router(audit.router)
+
 
 
 # Health

@@ -9,6 +9,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Query
 from app.auth import require_authenticated_user
 from app.services.firebase_service import get_dashboard_stats, firebase_available
+from app.services import project_cloud_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
@@ -55,6 +56,7 @@ def get_dashboard(
 
     try:
         stats = get_dashboard_stats(user_id)
+        stats["quality_summary"] = project_cloud_service.get_quality_dashboard_summary(user_id)
         stats["firebase_configured"] = True
         return stats
     except Exception as exc:

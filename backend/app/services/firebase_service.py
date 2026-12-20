@@ -125,7 +125,29 @@ def get_db():
             "Set FIREBASE_SERVICE_ACCOUNT_PATH in backend/.env and restart the server."
         ) from exc
 
+def create_audit_log(user_id: str, action: str, endpoint: str) -> None:
+    """Store a security audit event without request contents or secrets."""
+    db = get_db()
+    db.collection("audit_logs").add({
+        "user_id": user_id,
+        "action": action,
+        "endpoint": endpoint,
+        "timestamp": SERVER_TIMESTAMP,
+    })
 
+
+def get_audit_logs(limit: int = 100) -> list[dict]:
+    """Retrieve recent audit events."""
+    db = get_db()
+    docs = (
+        db.collection("audit_logs")
+        .limit(limit)
+        .stream()
+    )
+    return [
+        {"id": doc.id, **doc.to_dict()}
+        for doc in docs
+    ]
 def firebase_available() -> bool:
     """Return True if Firestore is reachable without errors."""
     try:

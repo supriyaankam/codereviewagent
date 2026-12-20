@@ -7,7 +7,7 @@ import logging
 import os
 import re
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, BinaryIO
 
@@ -689,3 +689,107 @@ def record_quality_score(
         }, merge=True)
 
     return _record_write("quality score", write)
+
+
+def get_quality_dashboard_summary(owner_id: str) -> dict[str, Any]:
+    """Aggregate saved upload-analysis findings from the last 30 days."""
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(days=30)
+    daily = {
+        (cutoff + timedelta(days=i)).date().isoformat(): 0
+        for i in range(31)
+    }
+    hotspots: dict[tuple[str, str], int] = {}
+    project_totals: dict[str, dict[str, Any]] = {}
+    total_issues = 0
+
+    def as_datetime(value: Any) -> datetime | None:
+        if isinstance(value, datetime):
+            return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            try:
+                return datetime.fromtimestamp(value, tz=timezone.utc)
+            except (ValueError, OverflowError, OSError):
+                return None
+        return None
+
+    projects = [
+        doc for doc in get_db().collection(PROJECTS)
+        .where("owner_id", "==", owner_id).stream()
+        if "file_count" in (doc.to_dict() or {})
+    ]
+    projects.sort(
+        key=lambda doc: _timestamp_sort_key(
+            (doc.to_dict() or {}).get("updated_at")
+        ),
+        reverse=True,
+    )
+
+    for project_doc in projects[:50]:
+        project_data = project_doc.to_dict() or {}
+        project_name = _safe_file_path(project_data.get("name")) or "Unnamed project"
+        project_totals[project_doc.id] = {
+            "project_id": project_doc.id,
+            "project_name": project_name,
+            "issues_30_days": 0,
+        }
+
+        analyses = list(
+            project_doc.reference.collection(ANALYSIS_HISTORY).stream()
+        )
+        analyses.sort(
+            key=lambda doc: _timestamp_sort_key(
+                (doc.to_dict() or {}).get("created_at")
+            ),
+            reverse=True,
+        )
+
+        for analysis_doc in analyses[:50]:
+            analysis_data = analysis_doc.to_dict() or {}
+            created = as_datetime(analysis_data.get("created_at"))
+            if created is None or created < cutoff:
+                continue
+
+            for finding_doc in analysis_doc.reference.collection("findings").stream():
+                finding = finding_doc.to_dict() or {}
+                path = _safe_file_path(finding.get("path"))
+                if not path:
+                    continue
+
+                total_issues += 1
+                project_totals[project_doc.id]["issues_30_days"] += 1
+                day = created.astimezone(timezone.utc).date().isoformat()
+                if day in daily:
+                    daily[day] += 1
+
+                key = (project_name, path)
+                hotspots[key] = hotspots.get(key, 0) + 1
+
+    top_files = [
+        {
+            "project_name": project_name,
+            "path": path,
+            "issues": count,
+        }
+        for (project_name, path), count in sorted(
+            hotspots.items(), key=lambda item: item[1], reverse=True
+        )[:5]
+    ]
+
+    return {
+        "period_days": 30,
+        "source": "saved_upload_analysis_history",
+        "total_issues": total_issues,
+        "daily_issues": [
+            {"date": day, "issues": count}
+            for day, count in sorted(daily.items())
+        ],
+        "top_hotspot_files": top_files,
+        "projects": sorted(
+            project_totals.values(),
+            key=lambda item: item["issues_30_days"],
+            reverse=True,
+        ),
+        "project_limit": 50,
+        "analysis_limit_per_project": 50,
+    }

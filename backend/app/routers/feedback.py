@@ -1,15 +1,7 @@
+
 """
-POST /api/feedback  — record developer feedback on a single AI review issue
-GET  /api/feedback  — retrieve all feedback for a user
-
-Feedback flow:
-  1. Persist to Firebase `feedback` collection
-  2. If an experience_id is provided, update the Hindsight experience with
-     the developer's decision so future reviews can use the context.
-  3. If no experience_id but enough context is present, store a new experience.
-
-This handler never raises on memory failures — the Firestore write is the
-source of truth; memory is best-effort.
+POST /api/feedback — record developer feedback on a single AI review issue
+GET /api/feedback — retrieve all feedback for a user
 """
 
 import logging
@@ -35,18 +27,17 @@ def create_feedback_route(
     body: FeedbackCreate,
     authenticated_user: str = Depends(require_authenticated_user),
 ):
-    """
-    Record a developer's Accept / Reject / Modify decision on an AI issue.
-
-    Stores the decision in Firestore and propagates it to the Hindsight
-    memory layer so future reviews benefit from the team's preferences.
-    """
     if body.user_id != authenticated_user:
-        raise HTTPException(status_code=403, detail="You may only submit feedback for your own account.")
+        raise HTTPException(
+            status_code=403,
+            detail="You may only submit feedback for your own account.",
+        )
+
     review = get_code_review_by_id(body.review_id)
     if review is None or review.get("author_id", review.get("authorId")) != authenticated_user:
         raise HTTPException(status_code=404, detail="Review not found.")
-    # ── 1. Persist to Firestore ───────────────────────────────────────────
+
+    # 1. Persist feedback to Firestore
     try:
         doc = create_feedback(
             user_id=body.user_id,
@@ -63,28 +54,33 @@ def create_feedback_route(
             project_id=body.project_id or "global",
             language=body.language or "",
         )
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+    except Exception:
+        logger.exception("Feedback operation failed")
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to complete the feedback operation.",
+        )
 
-    # ── 2. Update Hindsight memory (best-effort) ──────────────────────────
+    # 2. Update Hindsight memory (best-effort)
     memory_stored = False
-    decision = body.decision  # "accepted" | "rejected" | "modified"
+    decision = body.decision
 
-    # Determine what to pass to memory based on the decision
-    accepted_rec  = ""
-    rejected_rec  = ""
+    accepted_rec = ""
+    rejected_rec = ""
 
     if decision == "accepted":
         accepted_rec = body.original_recommendation or ""
     elif decision == "rejected":
         rejected_rec = body.original_recommendation or ""
     elif decision == "modified":
-        # A modified decision means the developer accepted a variant
-        accepted_rec = body.modified_recommendation or body.original_recommendation or ""
+        accepted_rec = (
+            body.modified_recommendation
+            or body.original_recommendation
+            or ""
+        )
 
     try:
         if body.experience_id:
-            # Update the existing Hindsight experience
             mem_id = store_feedback_memory(
                 experience_id=body.experience_id,
                 user_id=body.user_id,
@@ -95,9 +91,8 @@ def create_feedback_route(
                 rejected_recommendation=rejected_rec,
             )
             memory_stored = mem_id is not None
+
         elif body.issue_title:
-            # No pre-existing experience — create one from the feedback itself
-            # so future reviews still learn from this decision
             exp_id = store_review_experience(
                 review_id=body.review_id,
                 user_id=body.user_id,
@@ -113,8 +108,8 @@ def create_feedback_route(
                 team_preference=accepted_rec,
                 arch_preference=rejected_rec,
             )
+
             if exp_id:
-                # Also record the feedback doc against the new experience
                 store_feedback_memory(
                     experience_id=exp_id,
                     user_id=body.user_id,
@@ -124,9 +119,11 @@ def create_feedback_route(
                     accepted_recommendation=accepted_rec,
                     rejected_recommendation=rejected_rec,
                 )
+
             memory_stored = exp_id is not None
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Memory update skipped after feedback: %s", exc)
+
+    except Exception:
+        logger.warning("Memory update skipped after feedback.")
 
     return FeedbackResponse(
         id=doc["id"],
@@ -146,11 +143,15 @@ def get_feedback_route(
     user_id: str = Query(..., description="Firebase UID"),
     authenticated_user: str = Depends(require_authenticated_user),
 ):
-    """Return all feedback submitted by a user, newest first."""
     if user_id != authenticated_user:
-        raise HTTPException(status_code=403, detail="You may only access your own feedback.")
+        raise HTTPException(
+            status_code=403,
+            detail="You may only access your own feedback.",
+        )
+
     try:
         raw = get_feedback(user_id)
+
         return [
             FeedbackResponse(
                 id=f["id"],
@@ -165,5 +166,10 @@ def get_feedback_route(
             )
             for f in raw
         ]
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+
+    except Exception:
+        logger.exception("Feedback retrieval failed")
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to retrieve feedback.",
+        )

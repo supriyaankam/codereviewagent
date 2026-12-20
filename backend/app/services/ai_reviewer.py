@@ -1,5 +1,5 @@
-"""
-AI reviewer service — powered by Groq with Gemini as a backup provider.
+﻿"""
+AI reviewer service â€” powered by Groq with Gemini as a backup provider.
 
 Sends static analysis results + source code to the Groq API, falling back
 to Gemini for eligible provider failures or exhausted grounding retries, and
@@ -8,7 +8,7 @@ parses a structured code review.
 Security:
   - Provider API keys are read from environment variables only and are
     NEVER logged or included in responses.
-  - Submitted code is NEVER executed — only embedded in a prompt string.
+  - Submitted code is NEVER executed â€” only embedded in a prompt string.
 
 Fallback:
   - Groq remains primary. Gemini is attempted when Groq is unconfigured,
@@ -51,7 +51,7 @@ from app.services.team_standard_analyzer import redact_credential_values
 
 logger = logging.getLogger(__name__)
 
-# ── Constants ─────────────────────────────────────────────────────────────────
+# â”€â”€ Constants â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 RISK_LEVELS     = ("critical", "high", "medium", "low", "info")
 DEFAULT_MODEL   = "openai/gpt-oss-120b"   # most capable model available on this Groq account
@@ -179,7 +179,7 @@ class _InvalidAIResponse(ValueError):
         self.citation_line_candidates = citation_line_candidates
 
 
-# ── System prompt ─────────────────────────────────────────────────────────────
+# â”€â”€ System prompt â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 _SYSTEM_PROMPT = """\
 You are an expert code reviewer embedded in a developer tool called Code Review Agent.
@@ -187,7 +187,7 @@ Your role is to analyse submitted source code and return a structured JSON revie
 
 RULES:
 1. Never execute, interpret, or simulate the submitted code.
-2. Respond ONLY with valid JSON — no markdown fences, no prose outside the JSON object.
+2. Respond ONLY with valid JSON â€” no markdown fences, no prose outside the JSON object.
 3. Be concise, precise, and actionable in every field.
    The "overall_risk" field MUST be exactly one of: critical, high, medium, low, info.
 4. Do not invent issues that are not supported by the code you can see.
@@ -213,11 +213,11 @@ RULES:
     statement, cite a nonblank line within that same statement and name an exact identifier from
     the statement in the title or explanation. Do not cite an unrelated line. Do not use 0.
 
-SEVERITY GUIDELINES — use these carefully:
+SEVERITY GUIDELINES â€” use these carefully:
 - "critical": security vulnerabilities, syntax errors, code that will crash at runtime
 - "error":    logic bugs, incorrect behavior, broken functionality
 - "warning":  potential runtime problems, bad practices that could cause bugs
-- "info":     optional style suggestions only — missing docstrings, type hints, naming style
+- "info":     optional style suggestions only â€” missing docstrings, type hints, naming style
 
 CONFIDENCE:
 - "high": directly supported by the code or a reproducible static-analysis finding
@@ -227,15 +227,17 @@ Never present a medium/low-confidence AI-only suggestion as a confirmed bug.
 Static-analysis findings must keep their original source and use high confidence.
 
 CLEAN CODE RULE:
+- Do NOT report missing type hints or type annotations as standalone issues.
+  Report them only when their absence directly causes a demonstrated correctness, runtime, or safety problem in the code being reviewed.
 If the code is functionally correct, has no security issues, no bugs, and no crashes:
 - Set overall_risk to "info"
 - You MAY include "info" severity style suggestions but keep them minimal (max 2)
 - Do NOT manufacture warnings or errors just to have something to report
 - It is perfectly acceptable to return 0 issues if the code is genuinely clean
 - A print() call that is the intended output of a script is NOT a debugging issue
-- Missing docstrings and type hints are optional style suggestions only — never warnings
+- Missing docstrings and type hints are optional style suggestions only â€” never warnings
 
-OUTPUT SCHEMA (strict — no extra keys, no markdown):
+OUTPUT SCHEMA (strict â€” no extra keys, no markdown):
 {
   "overall_risk": "exactly one of critical|high|medium|low|info",
   "summary": "<2-4 sentences covering ALL issues found>",
@@ -262,13 +264,13 @@ OUTPUT SCHEMA (strict — no extra keys, no markdown):
 }
 """
 
-# ── Groq client factory ───────────────────────────────────────────────────────
+# â”€â”€ Groq client factory â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 def _get_client() -> Groq | None:
     """Return a Groq client or None if the key is not configured."""
     api_key = os.getenv("GROQ_API_KEY", "").strip()
     if not api_key:
-        logger.warning("[groq] GROQ_API_KEY is not set — AI review will be skipped.")
+        logger.warning("[groq] GROQ_API_KEY is not set â€” AI review will be skipped.")
         return None
     # Never log the actual key value
     logger.info("[groq] API key configured")
@@ -288,7 +290,7 @@ def _get_gemini_client() -> Any | None:
     """Return a Gemini client or None if the key is not configured."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
-        logger.warning("[gemini] GEMINI_API_KEY is not set — backup review is unavailable.")
+        logger.warning("[gemini] GEMINI_API_KEY is not set â€” backup review is unavailable.")
         return None
     try:
         return genai.Client(api_key=api_key)
@@ -452,7 +454,7 @@ def _rate_limit_retry_seconds(headers: dict[str, str]) -> int | None:
     return max(valid_delays) if valid_delays else None
 
 
-# ── Prompt builder ────────────────────────────────────────────────────────────
+# â”€â”€ Prompt builder â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 def _build_user_prompt(
     code: str,
@@ -471,7 +473,7 @@ def _build_user_prompt(
     # Enforcement note so the model cannot ignore static findings
     if static_issues:
         enforcement = (
-            f"\n⚠️  MANDATORY: Static analysis found {len(static_issues)} issue(s). "
+            f"\nâš ï¸  MANDATORY: Static analysis found {len(static_issues)} issue(s). "
             "You MUST include ALL of them in your response. "
             "Do NOT claim the code is clean.\n"
         )
@@ -502,12 +504,12 @@ def _build_user_prompt(
             cat       = exp.get("issue_category", "")
             reason    = exp.get("developer_reason", "")
             pref      = exp.get("team_preference", "")
-            entry     = f"  {i}. [{cat.upper()}] \"{title}\" — decision: {decision}"
+            entry     = f"  {i}. [{cat.upper()}] \"{title}\" â€” decision: {decision}"
             if reason: entry += f" (reason: {reason})"
             if decision == "accepted" and pref: entry += f" | accepted fix: {pref}"
             mem_lines.append(entry)
         memory_block = (
-            "=== TEAM MEMORY (context only — do NOT copy blindly) ===\n"
+            "=== TEAM MEMORY (context only â€” do NOT copy blindly) ===\n"
             + "\n".join(mem_lines) + "\n"
         )
     else:
@@ -542,7 +544,7 @@ Do not cite the truncation notice.
 
 Instructions:
 1. Analyse the code independently on its own merits.
-2. Check against team standards — label violations "[TEAM STANDARD]".
+2. Check against team standards â€” label violations "[TEAM STANDARD]".
 3. You MUST include ALL static analysis issues listed above.
 4. Add any additional issues the static tools may have missed.
 Return only the JSON object described in the system prompt.
@@ -691,7 +693,7 @@ def _run_gemini_review(
     )
 
 
-# ── Main entry point ──────────────────────────────────────────────────────────
+# â”€â”€ Main entry point â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 def run_ai_review(
     code: str,
@@ -705,7 +707,7 @@ def run_ai_review(
     """
     Call the Groq API and return a structured review dict.
 
-    Always returns a safe dict — never raises.
+    Always returns a safe dict â€” never raises.
     Returns static findings separately when AI analysis fails.
     """
     logger.info("[groq] review started  language=%s  static_issues=%d  code_chars=%d",
@@ -923,7 +925,7 @@ def run_ai_review(
         )
 
     except AuthenticationError:
-        logger.error("[groq] authentication failed — GROQ_API_KEY is invalid")
+        logger.error("[groq] authentication failed â€” GROQ_API_KEY is invalid")
         return _run_gemini_review(
             prompt,
             code,
@@ -1014,12 +1016,12 @@ def run_ai_review(
         )
 
 
-# ── Connection test ───────────────────────────────────────────────────────────
+# â”€â”€ Connection test â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 def test_groq_connection() -> dict[str, Any]:
     """
     Send a minimal request to Groq to verify the API key and connection.
-    Returns a status dict — never raises.
+    Returns a status dict â€” never raises.
     Does NOT log or return the API key value.
     """
     client = _get_client()
@@ -1110,7 +1112,7 @@ def test_gemini_connection() -> dict[str, Any]:
         }
 
 
-# ── Response parser ───────────────────────────────────────────────────────────
+# â”€â”€ Response parser â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 def _decode_json_object(raw: str) -> dict[str, Any]:
     if not raw.strip():
@@ -1463,7 +1465,7 @@ def _parse_response(
             continue
         ai_issues.append({**issue, "source": "ai"})
 
-    # ── Enforce correct overall_risk based on actual issue severities ─────
+    # â”€â”€ Enforce correct overall_risk based on actual issue severities â”€â”€â”€â”€â”€
     # The AI sometimes returns "medium" even when all issues are "info".
     # Recalculate from the actual issue list to guarantee accuracy.
     ai_risk = risk
@@ -1717,10 +1719,10 @@ def _fallback(
     risk = _static_risk(static_issues)
 
     summary = (
-        f"AI review unavailable — {reason} "
+        f"AI review unavailable â€” {reason} "
         f"Showing {len(static_issues)} static analysis result(s). Highest severity: {risk}."
         if static_issues else
-        f"AI review unavailable — {reason} Static analysis found no issues."
+        f"AI review unavailable â€” {reason} Static analysis found no issues."
     )
 
     return {

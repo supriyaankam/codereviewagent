@@ -7,7 +7,7 @@
     "sample_count": 60,
     "buggy_sample_count": 30,
     "clean_sample_count": 30,
-    "generated_at_utc": "2026-12-19T06:44:39.600496+00:00",
+    "generated_at_utc": "2026-12-19T15:57:19.625590+00:00",
     "submitted_source_executed": false,
     "matching_policy": "Buggy samples count as detected only when a finding category matches an expected category and every configured bug-specific term group matches the finding title or explanation. Findings on clean samples count as sample-level false positives.",
     "targets": {
@@ -33,11 +33,11 @@
     }
   },
   "environment": {
-    "python": "3.11.9",
-    "git_revision": "cfd725bccd1a54c769217a1c48e9a65d99fad29b",
+    "python": "3.14.0",
+    "git_revision": "edc03aad1392960825286ae94fc1faefb60a3870",
     "packages": {
       "pylint": "3.3.7",
-      "bandit": "1.8.3",
+      "bandit": "1.9.4",
       "tree-sitter-language-pack": "0.13.0"
     },
     "ai_provider_order": [
@@ -80,37 +80,15 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
-            },
-            {
-              "category": "security",
-              "severity": "critical",
-              "title": "[W0123] eval-used",
-              "description": "Use of eval",
-              "recommendation": "Replace eval() with ast.literal_eval() or a safer alternative.",
-              "line": 4,
-              "source": "pylint",
-              "column": 11,
-              "team_standard": false,
-              "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "ast",
+                "bandit",
+                "pylint"
+              ]
             }
           ],
-          "unmatched_findings": [
-            {
-              "category": "security",
-              "severity": "warning",
-              "title": "[B307] blacklist",
-              "description": "Use of possibly insecure function - consider using safer ast.literal_eval.",
-              "recommendation": "eval() is a security risk. Use ast.literal_eval() for safe literal parsing.",
-              "line": 4,
-              "source": "bandit",
-              "column": 11,
-              "team_standard": false,
-              "standard_id": "",
-              "standard_name": ""
-            }
-          ]
+          "unmatched_findings": []
         },
         "bug-004-exec-input": {
           "predicted_bug": true,
@@ -126,20 +104,12 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
-            },
-            {
-              "category": "security",
-              "severity": "critical",
-              "title": "[W0122] exec-used",
-              "description": "Use of exec",
-              "recommendation": "Remove exec() — it is a security risk and makes code hard to analyse.",
-              "line": 4,
-              "source": "pylint",
-              "column": 4,
-              "team_standard": false,
-              "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "ast",
+                "bandit",
+                "pylint"
+              ]
             }
           ],
           "unmatched_findings": []
@@ -158,20 +128,11 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
-            },
-            {
-              "category": "security",
-              "severity": "info",
-              "title": "[B105] hardcoded_password_string",
-              "description": "Possible hardcoded password: 'demo-password'",
-              "recommendation": "Replace hardcoded password string with an environment variable or secret manager.",
-              "line": 4,
-              "source": "bandit",
-              "column": 15,
-              "team_standard": false,
-              "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit",
+                "secrets"
+              ]
             }
           ],
           "unmatched_findings": []
@@ -190,7 +151,10 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "secrets"
+              ]
             }
           ],
           "unmatched_findings": []
@@ -206,10 +170,13 @@
               "recommendation": "Possible SQL injection via string formatting. Use parameterised queries.",
               "line": 4,
               "source": "bandit",
-              "column": 26,
+              "column": 28,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ],
           "unmatched_findings": []
@@ -228,7 +195,10 @@
               "column": 4,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ],
           "unmatched_findings": []
@@ -247,7 +217,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ],
           "unmatched_findings": [
@@ -262,7 +235,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             },
             {
               "category": "security",
@@ -275,7 +251,10 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ]
         },
@@ -293,7 +272,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             },
             {
               "category": "security",
@@ -306,7 +288,10 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ],
           "unmatched_findings": []
@@ -325,7 +310,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ],
           "unmatched_findings": [
@@ -340,7 +328,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             }
           ]
         },
@@ -358,7 +349,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ],
           "unmatched_findings": []
@@ -377,7 +371,10 @@
               "column": 19,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ],
           "unmatched_findings": []
@@ -401,7 +398,10 @@
               "column": 18,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ],
           "unmatched_findings": [
@@ -416,7 +416,10 @@
               "column": 13,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             },
             {
               "category": "complexity",
@@ -429,7 +432,10 @@
               "column": 13,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             }
           ]
         },
@@ -447,7 +453,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             }
           ],
           "unmatched_findings": [
@@ -462,7 +471,10 @@
               "column": 4,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ]
         },
@@ -480,7 +492,10 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "ast"
+              ]
             }
           ],
           "unmatched_findings": [
@@ -495,7 +510,10 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             }
           ]
         },
@@ -513,7 +531,10 @@
               "column": 4,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             }
           ],
           "unmatched_findings": []
@@ -542,7 +563,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             }
           ],
           "unmatched_findings": []
@@ -566,7 +590,10 @@
               "column": 13,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             }
           ],
           "unmatched_findings": []
@@ -585,7 +612,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             }
           ],
           "unmatched_findings": [
@@ -600,7 +630,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ]
         },
@@ -618,7 +651,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ],
           "unmatched_findings": [
@@ -633,7 +669,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             },
             {
               "category": "security",
@@ -646,7 +685,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ]
         },
@@ -664,7 +706,10 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "ast"
+              ]
             },
             {
               "category": "quality",
@@ -677,7 +722,10 @@
               "column": 4,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             }
           ],
           "unmatched_findings": [
@@ -692,7 +740,10 @@
               "column": 8,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             },
             {
               "category": "complexity",
@@ -705,7 +756,10 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             },
             {
               "category": "complexity",
@@ -718,7 +772,10 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             }
           ]
         },
@@ -741,7 +798,10 @@
               "column": 8,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             },
             {
               "category": "quality",
@@ -754,7 +814,10 @@
               "column": 8,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             }
           ],
           "unmatched_findings": []
@@ -819,7 +882,10 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             },
             {
               "category": "security",
@@ -832,7 +898,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             },
             {
               "category": "security",
@@ -845,7 +914,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ]
         },
@@ -864,7 +936,10 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             },
             {
               "category": "security",
@@ -877,7 +952,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             },
             {
               "category": "security",
@@ -890,7 +968,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ]
         },
@@ -1002,12 +1083,12 @@
       }
     },
     "ai_plus_static": {
-      "tp": 23,
-      "fp": 8,
-      "tn": 22,
-      "fn": 7,
-      "detection_rate": 0.7666666666666667,
-      "false_positive_rate": 0.26666666666666666,
+      "tp": 26,
+      "fp": 2,
+      "tn": 28,
+      "fn": 4,
+      "detection_rate": 0.8666666666666667,
+      "false_positive_rate": 0.06666666666666667,
       "bug_samples": 30,
       "clean_samples": 30,
       "outcomes": {
@@ -1016,21 +1097,21 @@
           "matched_findings": [],
           "unmatched_findings": [
             {
-              "severity": "warning",
+              "severity": "critical",
               "category": "quality",
-              "title": "Potential ZeroDivisionError in `average`",
-              "explanation": "The function `average` calculates `sum(values) / len(values)`. If `values` is an empty list, `len(values)` is 0, resulting in a runtime ZeroDivisionError.",
-              "recommendation": "Add a check for an empty list or return a default value (such as 0) when `values` is empty.\n\n```python\ndef average(values):\n    if not values:\n        return 0\n    return sum(values) / len(values)\n```",
+              "title": "Potential ZeroDivisionError in `average` when input list is empty",
+              "explanation": "Dividing by `len(values)` without checking for zero leads to a runtime ZeroDivisionError if `values` is empty, causing the program to crash.",
+              "recommendation": "Add a check for an empty list before performing the division, e.g.,\n```python\nif not values:\n    return 0  # or raise ValueError(\"values must not be empty\")\nreturn sum(values) / len(values)\n```",
               "line": 4,
               "source": "ai",
               "confidence": "high",
               "beginner_explanation": {
-                "problem": "Dividing by zero causes your program to crash.",
-                "cause": "When the input list is empty, its length is zero, and dividing any number by zero is mathematically undefined.",
-                "impact": "Your application will crash with a ZeroDivisionError when processing empty data collections.",
-                "fix": "Check if the list is empty before performing the division.",
-                "example": "if not values: return 0",
-                "concept": "Zero Division Error"
+                "problem": "The function divides by the length of the list without checking if the list is empty.",
+                "cause": "When the list is empty, `len(values)` is 0, causing division by zero.",
+                "impact": "The program will raise a ZeroDivisionError and crash.",
+                "fix": "Check if the list is empty before dividing, or handle the case appropriately.",
+                "example": "def average(values):\n    if not values:\n        return 0  # or raise ValueError\n    return sum(values) / len(values)",
+                "concept": "Division by zero, input validation"
               }
             }
           ]
@@ -1054,37 +1135,15 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
-            },
-            {
-              "category": "security",
-              "severity": "critical",
-              "title": "[W0123] eval-used",
-              "description": "Use of eval",
-              "recommendation": "Replace eval() with ast.literal_eval() or a safer alternative.",
-              "line": 4,
-              "source": "pylint",
-              "column": 11,
-              "team_standard": false,
-              "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "ast",
+                "bandit",
+                "pylint"
+              ]
             }
           ],
-          "unmatched_findings": [
-            {
-              "category": "security",
-              "severity": "warning",
-              "title": "[B307] blacklist",
-              "description": "Use of possibly insecure function - consider using safer ast.literal_eval.",
-              "recommendation": "eval() is a security risk. Use ast.literal_eval() for safe literal parsing.",
-              "line": 4,
-              "source": "bandit",
-              "column": 11,
-              "team_standard": false,
-              "standard_id": "",
-              "standard_name": ""
-            }
-          ]
+          "unmatched_findings": []
         },
         "bug-004-exec-input": {
           "predicted_bug": true,
@@ -1100,20 +1159,12 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
-            },
-            {
-              "category": "security",
-              "severity": "critical",
-              "title": "[W0122] exec-used",
-              "description": "Use of exec",
-              "recommendation": "Remove exec() — it is a security risk and makes code hard to analyse.",
-              "line": 4,
-              "source": "pylint",
-              "column": 4,
-              "team_standard": false,
-              "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "ast",
+                "bandit",
+                "pylint"
+              ]
             }
           ],
           "unmatched_findings": []
@@ -1132,20 +1183,11 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
-            },
-            {
-              "category": "security",
-              "severity": "info",
-              "title": "[B105] hardcoded_password_string",
-              "description": "Possible hardcoded password: 'demo-password'",
-              "recommendation": "Replace hardcoded password string with an environment variable or secret manager.",
-              "line": 4,
-              "source": "bandit",
-              "column": 15,
-              "team_standard": false,
-              "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit",
+                "secrets"
+              ]
             }
           ],
           "unmatched_findings": []
@@ -1164,7 +1206,10 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "secrets"
+              ]
             }
           ],
           "unmatched_findings": []
@@ -1180,10 +1225,13 @@
               "recommendation": "Possible SQL injection via string formatting. Use parameterised queries.",
               "line": 4,
               "source": "bandit",
-              "column": 26,
+              "column": 28,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ],
           "unmatched_findings": []
@@ -1202,7 +1250,10 @@
               "column": 4,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ],
           "unmatched_findings": []
@@ -1221,7 +1272,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ],
           "unmatched_findings": [
@@ -1236,7 +1290,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             },
             {
               "category": "security",
@@ -1249,7 +1306,10 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ]
         },
@@ -1267,7 +1327,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             },
             {
               "category": "security",
@@ -1280,7 +1343,10 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ],
           "unmatched_findings": []
@@ -1299,7 +1365,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ],
           "unmatched_findings": [
@@ -1314,7 +1383,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             }
           ]
         },
@@ -1332,7 +1404,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ],
           "unmatched_findings": []
@@ -1351,14 +1426,36 @@
               "column": 19,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ],
           "unmatched_findings": []
         },
         "bug-014-path-traversal": {
-          "predicted_bug": false,
-          "matched_findings": [],
+          "predicted_bug": true,
+          "matched_findings": [
+            {
+              "severity": "critical",
+              "category": "security",
+              "title": "Path Traversal in `read_document`",
+              "explanation": "The `user_path` parameter is combined with `root` using `Path(root) / user_path`. If `user_path` contains absolute paths or path traversal sequences like `..`, it can escape the intended `root` directory and read arbitrary files on the filesystem.",
+              "recommendation": "Resolve the path and verify that it remains within the `root` directory before reading it, for example: `target = (Path(root) / user_path).resolve(); target.relative_to(Path(root).resolve())`.",
+              "line": 5,
+              "source": "ai",
+              "confidence": "high",
+              "beginner_explanation": {
+                "problem": "An attacker can supply input like `../../etc/passwd` to read sensitive files outside the allowed directory.",
+                "cause": "The code joins user input directly to a base directory without checking if the resulting path stays inside the base.",
+                "impact": "Unauthorized users could read system files or application secrets.",
+                "fix": "Check that the final resolved path starts with the root directory path before opening it.",
+                "example": "target = (Path(root) / user_path).resolve(); target.relative_to(Path(root).resolve())",
+                "concept": "Path Traversal"
+              }
+            }
+          ],
           "unmatched_findings": []
         },
         "bug-015-insecure-temp-file": {
@@ -1375,7 +1472,10 @@
               "column": 18,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ],
           "unmatched_findings": [
@@ -1390,7 +1490,10 @@
               "column": 13,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             },
             {
               "category": "complexity",
@@ -1403,7 +1506,10 @@
               "column": 13,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             }
           ]
         },
@@ -1421,7 +1527,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             }
           ],
           "unmatched_findings": [
@@ -1436,7 +1545,10 @@
               "column": 4,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ]
         },
@@ -1454,7 +1566,10 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "ast"
+              ]
             }
           ],
           "unmatched_findings": [
@@ -1469,7 +1584,10 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             }
           ]
         },
@@ -1487,19 +1605,60 @@
               "column": 4,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             }
           ],
           "unmatched_findings": []
         },
         "bug-019-off-by-one": {
-          "predicted_bug": false,
-          "matched_findings": [],
+          "predicted_bug": true,
+          "matched_findings": [
+            {
+              "severity": "error",
+              "category": "quality",
+              "title": "Off-by-one error in range length calculation",
+              "explanation": "The loop uses `range(len(items) - 1)` which excludes the final element of the `items` list from being processed and appended to the `processed` result.",
+              "recommendation": "Change the loop range to `range(len(items))` or iterate over `items` directly using `for item in items:`.",
+              "line": 5,
+              "source": "ai",
+              "confidence": "high",
+              "beginner_explanation": {
+                "problem": "The last item in the list is missing from the final result.",
+                "cause": "Subtracting 1 from the length of the list in `range(len(items) - 1)` stops the loop one element early.",
+                "impact": "Data is silently lost or ignored during processing.",
+                "fix": "Iterate over the entire list without subtracting 1, such as `for item in items:`.",
+                "example": "for item in items:\n    processed.append(item)",
+                "concept": "Off-by-one error"
+              }
+            }
+          ],
           "unmatched_findings": []
         },
         "bug-020-remove-while-iterating": {
-          "predicted_bug": false,
-          "matched_findings": [],
+          "predicted_bug": true,
+          "matched_findings": [
+            {
+              "severity": "error",
+              "category": "quality",
+              "title": "Modifying list `items` while iterating over it",
+              "explanation": "Iterating over a list `items` while removing items from it using `items.remove(item)` alters the list's indexing, causing subsequent elements to be skipped.",
+              "recommendation": "Iterate over a copy of the list or use a list comprehension to filter items, such as `items[:] = [item for item in items if item]`.",
+              "line": 4,
+              "source": "ai",
+              "confidence": "high",
+              "beginner_explanation": {
+                "problem": "Items are being removed from the list `items` while a `for` loop is actively reading through it.",
+                "cause": "Python loops rely on an index to track progress. When an item is removed, all subsequent items shift left, causing the loop to skip the next item.",
+                "impact": "Some empty items may fail to be removed from the list.",
+                "fix": "Create a new list or iterate over a slice copy of the list when modifying it.",
+                "example": "items[:] = [item for item in items if item]",
+                "concept": "List mutation during iteration"
+              }
+            }
+          ],
           "unmatched_findings": []
         },
         "bug-021-identity-string": {
@@ -1516,14 +1675,36 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             }
           ],
           "unmatched_findings": []
         },
         "bug-022-float-equality": {
-          "predicted_bug": false,
-          "matched_findings": [],
+          "predicted_bug": true,
+          "matched_findings": [
+            {
+              "severity": "warning",
+              "category": "quality",
+              "title": "Direct floating-point equality check",
+              "explanation": "Comparing floating-point values using `==` (in `value == 0.1`) can lead to unexpected results due to rounding errors inherent in IEEE 754 floating-point representation.",
+              "recommendation": "Use `math.isclose()` to compare floating-point numbers with a tolerance instead of direct equality.",
+              "line": 4,
+              "source": "ai",
+              "confidence": "high",
+              "beginner_explanation": {
+                "problem": "Comparing decimals directly with == can give the wrong answer.",
+                "cause": "Computers cannot store every decimal number perfectly, leading to tiny rounding differences.",
+                "impact": "Your conditional checks might fail even when the numbers look equal to a human.",
+                "fix": "Use math.isclose(value, 0.1) instead of value == 0.1.",
+                "example": "import math\nmath.isclose(value, 0.1)",
+                "concept": "Floating-point precision"
+              }
+            }
+          ],
           "unmatched_findings": []
         },
         "bug-023-unclosed-file": {
@@ -1540,7 +1721,10 @@
               "column": 13,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             }
           ],
           "unmatched_findings": []
@@ -1559,7 +1743,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             }
           ],
           "unmatched_findings": [
@@ -1574,7 +1761,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ]
         },
@@ -1592,7 +1782,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ],
           "unmatched_findings": [
@@ -1607,7 +1800,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             },
             {
               "category": "security",
@@ -1620,7 +1816,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ]
         },
@@ -1638,7 +1837,10 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "ast"
+              ]
             },
             {
               "category": "quality",
@@ -1651,7 +1853,10 @@
               "column": 4,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             }
           ],
           "unmatched_findings": [
@@ -1666,7 +1871,10 @@
               "column": 8,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             },
             {
               "category": "complexity",
@@ -1679,7 +1887,10 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             },
             {
               "category": "complexity",
@@ -1692,7 +1903,10 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             }
           ]
         },
@@ -1702,19 +1916,19 @@
             {
               "severity": "error",
               "category": "quality",
-              "title": "List aliasing causes unintended mutation in `clear_and_restore`",
-              "explanation": "In `clear_and_restore`, `backup = items` assigns a reference to the same list object rather than creating a new list. Consequently, calling `items.clear()` clears the list referenced by both `items` and `backup`, resulting in an empty list being returned.",
-              "recommendation": "Create a shallow copy of the list using `backup = list(items)` or `backup = items[:]` before calling `items.clear()`.",
+              "title": "Unintended List Aliasing in `clear_and_restore`",
+              "explanation": "In `clear_and_restore`, `backup = items` creates a reference to the same list object rather than a copy. Calling `items.clear()` clears the shared list, so returning `backup` returns an empty list.",
+              "recommendation": "Create a shallow copy of the list using `backup = list(items)` or `backup = items.copy()` before clearing.",
               "line": 4,
               "source": "ai",
               "confidence": "high",
               "beginner_explanation": {
-                "problem": "The backup list becomes empty when the original list is cleared.",
-                "cause": "In Python, assigning a list variable to another variable (backup = items) makes both variables point to the exact same list in memory rather than making a separate copy.",
-                "impact": "You lose the data you intended to back up because clearing one variable clears the other.",
-                "fix": "Create a copy of the list using list() or slicing like backup = list(items).",
+                "problem": "The function returns an empty list instead of the original items.",
+                "cause": "In Python, assigning a list to a new variable name like `backup = items` makes both variables point to the exact same list in memory. Clearing one clears both.",
+                "impact": "You lose the original data you intended to back up.",
+                "fix": "Make a copy of the list using `backup = list(items)`.",
                 "example": "backup = list(items)",
-                "concept": "Aliasing and References"
+                "concept": "List Aliasing"
               }
             }
           ],
@@ -1734,7 +1948,10 @@
               "column": 8,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             },
             {
               "category": "quality",
@@ -1747,33 +1964,17 @@
               "column": 8,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "pylint"
+              ]
             }
           ],
           "unmatched_findings": []
         },
         "bug-029-recursion-without-base-case": {
-          "predicted_bug": true,
-          "matched_findings": [
-            {
-              "severity": "critical",
-              "category": "quality",
-              "title": "Infinite recursion in `count_down` without base case",
-              "explanation": "The function `count_down` calls itself recursively with `count_down(number - 1)` without any conditional check to stop the recursion. This will cause a RecursionError at runtime.",
-              "recommendation": "Add a base case to terminate the recursion, for example:\n```python\ndef count_down(number):\n    if number <= 0:\n        return\n    return count_down(number - 1)\n```",
-              "line": 4,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "The function calls itself over and over again forever.",
-                "cause": "There is no condition (base case) to tell the function when to stop calling itself.",
-                "impact": "The program will crash with a RecursionError when it runs out of memory.",
-                "fix": "Add an 'if' statement to check when the function should stop and return.",
-                "example": "if number <= 0: return",
-                "concept": "Recursion"
-              }
-            }
-          ],
+          "predicted_bug": false,
+          "matched_findings": [],
           "unmatched_findings": []
         },
         "bug-030-unchecked-index": {
@@ -1831,7 +2032,10 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             },
             {
               "category": "security",
@@ -1844,7 +2048,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             },
             {
               "category": "security",
@@ -1857,7 +2064,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ]
         },
@@ -1876,7 +2086,10 @@
               "column": 0,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             },
             {
               "category": "security",
@@ -1889,7 +2102,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             },
             {
               "category": "security",
@@ -1902,7 +2118,10 @@
               "column": 11,
               "team_standard": false,
               "standard_id": "",
-              "standard_name": ""
+              "standard_name": "",
+              "detection_sources": [
+                "bandit"
+              ]
             }
           ]
         },
@@ -1917,52 +2136,14 @@
           "unmatched_findings": []
         },
         "clean-012-password-hash-interface": {
-          "predicted_bug": true,
+          "predicted_bug": false,
           "matched_findings": [],
-          "unmatched_findings": [
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing type hints for `password_digest`",
-              "explanation": "Adding type hints to `password` and `password_hasher` improves code clarity and IDE support.",
-              "recommendation": "Add type annotations to the function parameters and return type.",
-              "line": 2,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "The function parameters do not declare their expected data types.",
-                "cause": "Type hints were omitted in the function signature.",
-                "impact": "It is slightly harder for other developers and tools to know what types are expected.",
-                "fix": "Add type hints like `def password_digest(password: str, password_hasher: Any) -> str:`",
-                "example": "def password_digest(password: str, password_hasher) -> str:",
-                "concept": "Type Hinting"
-              }
-            }
-          ]
+          "unmatched_findings": []
         },
         "clean-013-cryptographic-token": {
-          "predicted_bug": true,
+          "predicted_bug": false,
           "matched_findings": [],
-          "unmatched_findings": [
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing type annotations",
-              "explanation": "The function `make_reset_token` lacks a return type hint.",
-              "recommendation": "Add a return type hint, e.g., `def make_reset_token() -> str:`.",
-              "line": 3,
-              "source": "ai",
-              "confidence": "low",
-              "beginner_explanation": {
-                "problem": "The function does not specify what type of data it returns.",
-                "cause": "Type hints were omitted from the function signature.",
-                "impact": "It makes it slightly harder for other developers and IDEs to understand what the function outputs without reading its body.",
-                "fix": "Add `-> str` to the end of the function definition.",
-                "example": "def make_reset_token() -> str:",
-                "concept": "Type Hinting"
-              }
-            }
-          ]
+          "unmatched_findings": []
         },
         "clean-014-contained-path": {
           "predicted_bug": false,
@@ -1985,28 +2166,9 @@
           "unmatched_findings": []
         },
         "clean-018-returned-discount": {
-          "predicted_bug": true,
+          "predicted_bug": false,
           "matched_findings": [],
-          "unmatched_findings": [
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing Type Hints",
-              "explanation": "The function 'discounted_price' lacks type hints for its parameters and return value.",
-              "recommendation": "Add type hints to improve code readability and maintainability, such as def discounted_price(price: float, discount: float) -> float:",
-              "line": 2,
-              "source": "ai",
-              "confidence": "low",
-              "beginner_explanation": {
-                "problem": "The function does not specify what types of data it expects or returns.",
-                "cause": "Type hints are optional in Python.",
-                "impact": "It can be slightly harder for other developers to know what arguments to pass without reading the code inside.",
-                "fix": "Add type hints like ': float' to parameters and '-> float' to the function signature.",
-                "example": "def discounted_price(price: float, discount: float) -> float:",
-                "concept": "Type Hinting"
-              }
-            }
-          ]
+          "unmatched_findings": []
         },
         "clean-019-full-iteration": {
           "predicted_bug": false,
@@ -2019,28 +2181,9 @@
           "unmatched_findings": []
         },
         "clean-021-value-string-comparison": {
-          "predicted_bug": true,
+          "predicted_bug": false,
           "matched_findings": [],
-          "unmatched_findings": [
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing type hints",
-              "explanation": "Adding type hints to `is_ready` would improve code clarity and IDE support.",
-              "recommendation": "Add type annotations such as `def is_ready(state: str) -> bool:`.",
-              "line": 2,
-              "source": "ai",
-              "confidence": "low",
-              "beginner_explanation": {
-                "problem": "The function does not specify the types of its parameters or return value.",
-                "cause": "Python is dynamically typed, so type hints are optional.",
-                "impact": "It is slightly harder for other developers or tools to know what type of argument `state` expects.",
-                "fix": "Add type hints to the function signature.",
-                "example": "def is_ready(state: str) -> bool:",
-                "concept": "Type Hinting"
-              }
-            }
-          ]
+          "unmatched_findings": []
         },
         "clean-022-tolerant-float-check": {
           "predicted_bug": false,
@@ -2048,28 +2191,9 @@
           "unmatched_findings": []
         },
         "clean-023-managed-file": {
-          "predicted_bug": true,
+          "predicted_bug": false,
           "matched_findings": [],
-          "unmatched_findings": [
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing type hints",
-              "explanation": "Adding type hints to the function parameters and return value improves code readability and maintainability.",
-              "recommendation": "Add type annotations such as `path: str -> str` to `read_first_line`.",
-              "line": 2,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "The function does not specify the expected data types for its inputs and outputs.",
-                "cause": "Python is dynamically typed, so type hints are optional.",
-                "impact": "Other developers or tools have to guess what type of argument `path` should be.",
-                "fix": "Add type hints to function signatures.",
-                "example": "def read_first_line(path: str) -> str:",
-                "concept": "Type Hinting"
-              }
-            }
-          ]
+          "unmatched_findings": []
         },
         "clean-024-request-timeout": {
           "predicted_bug": false,
@@ -2097,28 +2221,9 @@
           "unmatched_findings": []
         },
         "clean-029-terminating-recursion": {
-          "predicted_bug": true,
+          "predicted_bug": false,
           "matched_findings": [],
-          "unmatched_findings": [
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing type hints",
-              "explanation": "The function `count_down` lacks type hints for its parameter and return value.",
-              "recommendation": "Add type hints to improve code readability and maintainability, such as def count_down(number: int) -> int:",
-              "line": 2,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "The function does not specify what data type the input `number` should be or what type it will return.",
-                "cause": "Python is dynamically typed, so type hints are optional.",
-                "impact": "Other developers or tools won't know the expected types without reading the function body.",
-                "fix": "Add type annotations like `number: int` and `-> int`.",
-                "example": "def count_down(number: int) -> int:",
-                "concept": "Type Hinting"
-              }
-            }
-          ]
+          "unmatched_findings": []
         },
         "clean-030-checked-index": {
           "predicted_bug": false,
@@ -2128,35 +2233,35 @@
       }
     },
     "ai_only_available_samples": {
-      "tp": 2,
-      "fp": 6,
-      "tn": 22,
-      "fn": 10,
-      "detection_rate": 0.16666666666666666,
-      "false_positive_rate": 0.21428571428571427,
-      "bug_samples": 12,
-      "clean_samples": 28,
+      "tp": 5,
+      "fp": 0,
+      "tn": 27,
+      "fn": 18,
+      "detection_rate": 0.21739130434782608,
+      "false_positive_rate": 0.0,
+      "bug_samples": 23,
+      "clean_samples": 27,
       "outcomes": {
         "bug-001-zero-division": {
           "predicted_bug": false,
           "matched_findings": [],
           "unmatched_findings": [
             {
-              "severity": "warning",
+              "severity": "critical",
               "category": "quality",
-              "title": "Potential ZeroDivisionError in `average`",
-              "explanation": "The function `average` calculates `sum(values) / len(values)`. If `values` is an empty list, `len(values)` is 0, resulting in a runtime ZeroDivisionError.",
-              "recommendation": "Add a check for an empty list or return a default value (such as 0) when `values` is empty.\n\n```python\ndef average(values):\n    if not values:\n        return 0\n    return sum(values) / len(values)\n```",
+              "title": "Potential ZeroDivisionError in `average` when input list is empty",
+              "explanation": "Dividing by `len(values)` without checking for zero leads to a runtime ZeroDivisionError if `values` is empty, causing the program to crash.",
+              "recommendation": "Add a check for an empty list before performing the division, e.g.,\n```python\nif not values:\n    return 0  # or raise ValueError(\"values must not be empty\")\nreturn sum(values) / len(values)\n```",
               "line": 4,
               "source": "ai",
               "confidence": "high",
               "beginner_explanation": {
-                "problem": "Dividing by zero causes your program to crash.",
-                "cause": "When the input list is empty, its length is zero, and dividing any number by zero is mathematically undefined.",
-                "impact": "Your application will crash with a ZeroDivisionError when processing empty data collections.",
-                "fix": "Check if the list is empty before performing the division.",
-                "example": "if not values: return 0",
-                "concept": "Zero Division Error"
+                "problem": "The function divides by the length of the list without checking if the list is empty.",
+                "cause": "When the list is empty, `len(values)` is 0, causing division by zero.",
+                "impact": "The program will raise a ZeroDivisionError and crash.",
+                "fix": "Check if the list is empty before dividing, or handle the case appropriately.",
+                "example": "def average(values):\n    if not values:\n        return 0  # or raise ValueError\n    return sum(values) / len(values)",
+                "concept": "Division by zero, input validation"
               }
             }
           ]
@@ -2171,6 +2276,11 @@
           "matched_findings": [],
           "unmatched_findings": []
         },
+        "bug-004-exec-input": {
+          "predicted_bug": false,
+          "matched_findings": [],
+          "unmatched_findings": []
+        },
         "bug-005-hardcoded-password": {
           "predicted_bug": false,
           "matched_findings": [],
@@ -2181,9 +2291,150 @@
           "matched_findings": [],
           "unmatched_findings": []
         },
-        "bug-024-request-no-timeout": {
+        "bug-007-sql-injection": {
           "predicted_bug": false,
           "matched_findings": [],
+          "unmatched_findings": []
+        },
+        "bug-008-shell-injection": {
+          "predicted_bug": false,
+          "matched_findings": [],
+          "unmatched_findings": []
+        },
+        "bug-010-unsafe-pickle": {
+          "predicted_bug": false,
+          "matched_findings": [],
+          "unmatched_findings": []
+        },
+        "bug-011-unsafe-yaml": {
+          "predicted_bug": false,
+          "matched_findings": [],
+          "unmatched_findings": []
+        },
+        "bug-012-weak-password-hash": {
+          "predicted_bug": false,
+          "matched_findings": [],
+          "unmatched_findings": []
+        },
+        "bug-013-insecure-random-token": {
+          "predicted_bug": false,
+          "matched_findings": [],
+          "unmatched_findings": []
+        },
+        "bug-014-path-traversal": {
+          "predicted_bug": true,
+          "matched_findings": [
+            {
+              "severity": "critical",
+              "category": "security",
+              "title": "Path Traversal in `read_document`",
+              "explanation": "The `user_path` parameter is combined with `root` using `Path(root) / user_path`. If `user_path` contains absolute paths or path traversal sequences like `..`, it can escape the intended `root` directory and read arbitrary files on the filesystem.",
+              "recommendation": "Resolve the path and verify that it remains within the `root` directory before reading it, for example: `target = (Path(root) / user_path).resolve(); target.relative_to(Path(root).resolve())`.",
+              "line": 5,
+              "source": "ai",
+              "confidence": "high",
+              "beginner_explanation": {
+                "problem": "An attacker can supply input like `../../etc/passwd` to read sensitive files outside the allowed directory.",
+                "cause": "The code joins user input directly to a base directory without checking if the resulting path stays inside the base.",
+                "impact": "Unauthorized users could read system files or application secrets.",
+                "fix": "Check that the final resolved path starts with the root directory path before opening it.",
+                "example": "target = (Path(root) / user_path).resolve(); target.relative_to(Path(root).resolve())",
+                "concept": "Path Traversal"
+              }
+            }
+          ],
+          "unmatched_findings": []
+        },
+        "bug-016-swallowed-exception": {
+          "predicted_bug": false,
+          "matched_findings": [],
+          "unmatched_findings": []
+        },
+        "bug-017-mutable-default": {
+          "predicted_bug": false,
+          "matched_findings": [],
+          "unmatched_findings": []
+        },
+        "bug-018-missing-return": {
+          "predicted_bug": false,
+          "matched_findings": [],
+          "unmatched_findings": []
+        },
+        "bug-019-off-by-one": {
+          "predicted_bug": true,
+          "matched_findings": [
+            {
+              "severity": "error",
+              "category": "quality",
+              "title": "Off-by-one error in range length calculation",
+              "explanation": "The loop uses `range(len(items) - 1)` which excludes the final element of the `items` list from being processed and appended to the `processed` result.",
+              "recommendation": "Change the loop range to `range(len(items))` or iterate over `items` directly using `for item in items:`.",
+              "line": 5,
+              "source": "ai",
+              "confidence": "high",
+              "beginner_explanation": {
+                "problem": "The last item in the list is missing from the final result.",
+                "cause": "Subtracting 1 from the length of the list in `range(len(items) - 1)` stops the loop one element early.",
+                "impact": "Data is silently lost or ignored during processing.",
+                "fix": "Iterate over the entire list without subtracting 1, such as `for item in items:`.",
+                "example": "for item in items:\n    processed.append(item)",
+                "concept": "Off-by-one error"
+              }
+            }
+          ],
+          "unmatched_findings": []
+        },
+        "bug-020-remove-while-iterating": {
+          "predicted_bug": true,
+          "matched_findings": [
+            {
+              "severity": "error",
+              "category": "quality",
+              "title": "Modifying list `items` while iterating over it",
+              "explanation": "Iterating over a list `items` while removing items from it using `items.remove(item)` alters the list's indexing, causing subsequent elements to be skipped.",
+              "recommendation": "Iterate over a copy of the list or use a list comprehension to filter items, such as `items[:] = [item for item in items if item]`.",
+              "line": 4,
+              "source": "ai",
+              "confidence": "high",
+              "beginner_explanation": {
+                "problem": "Items are being removed from the list `items` while a `for` loop is actively reading through it.",
+                "cause": "Python loops rely on an index to track progress. When an item is removed, all subsequent items shift left, causing the loop to skip the next item.",
+                "impact": "Some empty items may fail to be removed from the list.",
+                "fix": "Create a new list or iterate over a slice copy of the list when modifying it.",
+                "example": "items[:] = [item for item in items if item]",
+                "concept": "List mutation during iteration"
+              }
+            }
+          ],
+          "unmatched_findings": []
+        },
+        "bug-021-identity-string": {
+          "predicted_bug": false,
+          "matched_findings": [],
+          "unmatched_findings": []
+        },
+        "bug-022-float-equality": {
+          "predicted_bug": true,
+          "matched_findings": [
+            {
+              "severity": "warning",
+              "category": "quality",
+              "title": "Direct floating-point equality check",
+              "explanation": "Comparing floating-point values using `==` (in `value == 0.1`) can lead to unexpected results due to rounding errors inherent in IEEE 754 floating-point representation.",
+              "recommendation": "Use `math.isclose()` to compare floating-point numbers with a tolerance instead of direct equality.",
+              "line": 4,
+              "source": "ai",
+              "confidence": "high",
+              "beginner_explanation": {
+                "problem": "Comparing decimals directly with == can give the wrong answer.",
+                "cause": "Computers cannot store every decimal number perfectly, leading to tiny rounding differences.",
+                "impact": "Your conditional checks might fail even when the numbers look equal to a human.",
+                "fix": "Use math.isclose(value, 0.1) instead of value == 0.1.",
+                "example": "import math\nmath.isclose(value, 0.1)",
+                "concept": "Floating-point precision"
+              }
+            }
+          ],
           "unmatched_findings": []
         },
         "bug-025-tls-verification-disabled": {
@@ -2202,66 +2453,22 @@
             {
               "severity": "error",
               "category": "quality",
-              "title": "List aliasing causes unintended mutation in `clear_and_restore`",
-              "explanation": "In `clear_and_restore`, `backup = items` assigns a reference to the same list object rather than creating a new list. Consequently, calling `items.clear()` clears the list referenced by both `items` and `backup`, resulting in an empty list being returned.",
-              "recommendation": "Create a shallow copy of the list using `backup = list(items)` or `backup = items[:]` before calling `items.clear()`.",
+              "title": "Unintended List Aliasing in `clear_and_restore`",
+              "explanation": "In `clear_and_restore`, `backup = items` creates a reference to the same list object rather than a copy. Calling `items.clear()` clears the shared list, so returning `backup` returns an empty list.",
+              "recommendation": "Create a shallow copy of the list using `backup = list(items)` or `backup = items.copy()` before clearing.",
               "line": 4,
               "source": "ai",
               "confidence": "high",
               "beginner_explanation": {
-                "problem": "The backup list becomes empty when the original list is cleared.",
-                "cause": "In Python, assigning a list variable to another variable (backup = items) makes both variables point to the exact same list in memory rather than making a separate copy.",
-                "impact": "You lose the data you intended to back up because clearing one variable clears the other.",
-                "fix": "Create a copy of the list using list() or slicing like backup = list(items).",
+                "problem": "The function returns an empty list instead of the original items.",
+                "cause": "In Python, assigning a list to a new variable name like `backup = items` makes both variables point to the exact same list in memory. Clearing one clears both.",
+                "impact": "You lose the original data you intended to back up.",
+                "fix": "Make a copy of the list using `backup = list(items)`.",
                 "example": "backup = list(items)",
-                "concept": "Aliasing and References"
+                "concept": "List Aliasing"
               }
             }
           ],
-          "unmatched_findings": []
-        },
-        "bug-028-return-in-finally": {
-          "predicted_bug": false,
-          "matched_findings": [],
-          "unmatched_findings": []
-        },
-        "bug-029-recursion-without-base-case": {
-          "predicted_bug": true,
-          "matched_findings": [
-            {
-              "severity": "critical",
-              "category": "quality",
-              "title": "Infinite recursion in `count_down` without base case",
-              "explanation": "The function `count_down` calls itself recursively with `count_down(number - 1)` without any conditional check to stop the recursion. This will cause a RecursionError at runtime.",
-              "recommendation": "Add a base case to terminate the recursion, for example:\n```python\ndef count_down(number):\n    if number <= 0:\n        return\n    return count_down(number - 1)\n```",
-              "line": 4,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "The function calls itself over and over again forever.",
-                "cause": "There is no condition (base case) to tell the function when to stop calling itself.",
-                "impact": "The program will crash with a RecursionError when it runs out of memory.",
-                "fix": "Add an 'if' statement to check when the function should stop and return.",
-                "example": "if number <= 0: return",
-                "concept": "Recursion"
-              }
-            }
-          ],
-          "unmatched_findings": []
-        },
-        "bug-030-unchecked-index": {
-          "predicted_bug": false,
-          "matched_findings": [],
-          "unmatched_findings": []
-        },
-        "clean-001-safe-average": {
-          "predicted_bug": false,
-          "matched_findings": [],
-          "unmatched_findings": []
-        },
-        "clean-002-safe-modulo": {
-          "predicted_bug": false,
-          "matched_findings": [],
           "unmatched_findings": []
         },
         "clean-003-literal-expression-parser": {
@@ -2274,7 +2481,17 @@
           "matched_findings": [],
           "unmatched_findings": []
         },
+        "clean-005-configured-password": {
+          "predicted_bug": false,
+          "matched_findings": [],
+          "unmatched_findings": []
+        },
         "clean-006-configured-api-key": {
+          "predicted_bug": false,
+          "matched_findings": [],
+          "unmatched_findings": []
+        },
+        "clean-007-parameterized-query": {
           "predicted_bug": false,
           "matched_findings": [],
           "unmatched_findings": []
@@ -2300,52 +2517,14 @@
           "unmatched_findings": []
         },
         "clean-012-password-hash-interface": {
-          "predicted_bug": true,
+          "predicted_bug": false,
           "matched_findings": [],
-          "unmatched_findings": [
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing type hints for `password_digest`",
-              "explanation": "Adding type hints to `password` and `password_hasher` improves code clarity and IDE support.",
-              "recommendation": "Add type annotations to the function parameters and return type.",
-              "line": 2,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "The function parameters do not declare their expected data types.",
-                "cause": "Type hints were omitted in the function signature.",
-                "impact": "It is slightly harder for other developers and tools to know what types are expected.",
-                "fix": "Add type hints like `def password_digest(password: str, password_hasher: Any) -> str:`",
-                "example": "def password_digest(password: str, password_hasher) -> str:",
-                "concept": "Type Hinting"
-              }
-            }
-          ]
+          "unmatched_findings": []
         },
         "clean-013-cryptographic-token": {
-          "predicted_bug": true,
+          "predicted_bug": false,
           "matched_findings": [],
-          "unmatched_findings": [
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing type annotations",
-              "explanation": "The function `make_reset_token` lacks a return type hint.",
-              "recommendation": "Add a return type hint, e.g., `def make_reset_token() -> str:`.",
-              "line": 3,
-              "source": "ai",
-              "confidence": "low",
-              "beginner_explanation": {
-                "problem": "The function does not specify what type of data it returns.",
-                "cause": "Type hints were omitted from the function signature.",
-                "impact": "It makes it slightly harder for other developers and IDEs to understand what the function outputs without reading its body.",
-                "fix": "Add `-> str` to the end of the function definition.",
-                "example": "def make_reset_token() -> str:",
-                "concept": "Type Hinting"
-              }
-            }
-          ]
+          "unmatched_findings": []
         },
         "clean-014-contained-path": {
           "predicted_bug": false,
@@ -2367,30 +2546,6 @@
           "matched_findings": [],
           "unmatched_findings": []
         },
-        "clean-018-returned-discount": {
-          "predicted_bug": true,
-          "matched_findings": [],
-          "unmatched_findings": [
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing Type Hints",
-              "explanation": "The function 'discounted_price' lacks type hints for its parameters and return value.",
-              "recommendation": "Add type hints to improve code readability and maintainability, such as def discounted_price(price: float, discount: float) -> float:",
-              "line": 2,
-              "source": "ai",
-              "confidence": "low",
-              "beginner_explanation": {
-                "problem": "The function does not specify what types of data it expects or returns.",
-                "cause": "Type hints are optional in Python.",
-                "impact": "It can be slightly harder for other developers to know what arguments to pass without reading the code inside.",
-                "fix": "Add type hints like ': float' to parameters and '-> float' to the function signature.",
-                "example": "def discounted_price(price: float, discount: float) -> float:",
-                "concept": "Type Hinting"
-              }
-            }
-          ]
-        },
         "clean-019-full-iteration": {
           "predicted_bug": false,
           "matched_findings": [],
@@ -2402,28 +2557,9 @@
           "unmatched_findings": []
         },
         "clean-021-value-string-comparison": {
-          "predicted_bug": true,
+          "predicted_bug": false,
           "matched_findings": [],
-          "unmatched_findings": [
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing type hints",
-              "explanation": "Adding type hints to `is_ready` would improve code clarity and IDE support.",
-              "recommendation": "Add type annotations such as `def is_ready(state: str) -> bool:`.",
-              "line": 2,
-              "source": "ai",
-              "confidence": "low",
-              "beginner_explanation": {
-                "problem": "The function does not specify the types of its parameters or return value.",
-                "cause": "Python is dynamically typed, so type hints are optional.",
-                "impact": "It is slightly harder for other developers or tools to know what type of argument `state` expects.",
-                "fix": "Add type hints to the function signature.",
-                "example": "def is_ready(state: str) -> bool:",
-                "concept": "Type Hinting"
-              }
-            }
-          ]
+          "unmatched_findings": []
         },
         "clean-022-tolerant-float-check": {
           "predicted_bug": false,
@@ -2431,28 +2567,9 @@
           "unmatched_findings": []
         },
         "clean-023-managed-file": {
-          "predicted_bug": true,
+          "predicted_bug": false,
           "matched_findings": [],
-          "unmatched_findings": [
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing type hints",
-              "explanation": "Adding type hints to the function parameters and return value improves code readability and maintainability.",
-              "recommendation": "Add type annotations such as `path: str -> str` to `read_first_line`.",
-              "line": 2,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "The function does not specify the expected data types for its inputs and outputs.",
-                "cause": "Python is dynamically typed, so type hints are optional.",
-                "impact": "Other developers or tools have to guess what type of argument `path` should be.",
-                "fix": "Add type hints to function signatures.",
-                "example": "def read_first_line(path: str) -> str:",
-                "concept": "Type Hinting"
-              }
-            }
-          ]
+          "unmatched_findings": []
         },
         "clean-024-request-timeout": {
           "predicted_bug": false,
@@ -2480,28 +2597,9 @@
           "unmatched_findings": []
         },
         "clean-029-terminating-recursion": {
-          "predicted_bug": true,
+          "predicted_bug": false,
           "matched_findings": [],
-          "unmatched_findings": [
-            {
-              "severity": "info",
-              "category": "style",
-              "title": "Missing type hints",
-              "explanation": "The function `count_down` lacks type hints for its parameter and return value.",
-              "recommendation": "Add type hints to improve code readability and maintainability, such as def count_down(number: int) -> int:",
-              "line": 2,
-              "source": "ai",
-              "confidence": "high",
-              "beginner_explanation": {
-                "problem": "The function does not specify what data type the input `number` should be or what type it will return.",
-                "cause": "Python is dynamically typed, so type hints are optional.",
-                "impact": "Other developers or tools won't know the expected types without reading the function body.",
-                "fix": "Add type annotations like `number: int` and `-> int`.",
-                "example": "def count_down(number: int) -> int:",
-                "concept": "Type Hinting"
-              }
-            }
-          ]
+          "unmatched_findings": []
         },
         "clean-030-checked-index": {
           "predicted_bug": false,
@@ -2511,16 +2609,16 @@
       }
     },
     "ai_availability": {
-      "available": 40,
-      "unavailable": 20,
+      "available": 50,
+      "unavailable": 10,
       "not_run": 0,
       "unavailable_is_not_ai_success": true
     },
     "ai_line_reference_audit": {
       "status": "measured",
-      "denominator_ai_findings_returned": 9,
-      "returned_findings": 9,
-      "valid_existing_nonblank_lines": 9,
+      "denominator_ai_findings_returned": 6,
+      "returned_findings": 6,
+      "valid_existing_nonblank_lines": 6,
       "valid_line_rate": 1.0,
       "invalid_line_values": 0,
       "out_of_range_lines": 0,
@@ -2546,41 +2644,41 @@
         "static_only": [],
         "ai_only": [
           {
-            "severity": "warning",
+            "severity": "critical",
             "category": "quality",
-            "title": "Potential ZeroDivisionError in `average`",
-            "explanation": "The function `average` calculates `sum(values) / len(values)`. If `values` is an empty list, `len(values)` is 0, resulting in a runtime ZeroDivisionError.",
-            "recommendation": "Add a check for an empty list or return a default value (such as 0) when `values` is empty.\n\n```python\ndef average(values):\n    if not values:\n        return 0\n    return sum(values) / len(values)\n```",
+            "title": "Potential ZeroDivisionError in `average` when input list is empty",
+            "explanation": "Dividing by `len(values)` without checking for zero leads to a runtime ZeroDivisionError if `values` is empty, causing the program to crash.",
+            "recommendation": "Add a check for an empty list before performing the division, e.g.,\n```python\nif not values:\n    return 0  # or raise ValueError(\"values must not be empty\")\nreturn sum(values) / len(values)\n```",
             "line": 4,
             "source": "ai",
             "confidence": "high",
             "beginner_explanation": {
-              "problem": "Dividing by zero causes your program to crash.",
-              "cause": "When the input list is empty, its length is zero, and dividing any number by zero is mathematically undefined.",
-              "impact": "Your application will crash with a ZeroDivisionError when processing empty data collections.",
-              "fix": "Check if the list is empty before performing the division.",
-              "example": "if not values: return 0",
-              "concept": "Zero Division Error"
+              "problem": "The function divides by the length of the list without checking if the list is empty.",
+              "cause": "When the list is empty, `len(values)` is 0, causing division by zero.",
+              "impact": "The program will raise a ZeroDivisionError and crash.",
+              "fix": "Check if the list is empty before dividing, or handle the case appropriately.",
+              "example": "def average(values):\n    if not values:\n        return 0  # or raise ValueError\n    return sum(values) / len(values)",
+              "concept": "Division by zero, input validation"
             }
           }
         ],
         "ai_plus_static": [
           {
-            "severity": "warning",
+            "severity": "critical",
             "category": "quality",
-            "title": "Potential ZeroDivisionError in `average`",
-            "explanation": "The function `average` calculates `sum(values) / len(values)`. If `values` is an empty list, `len(values)` is 0, resulting in a runtime ZeroDivisionError.",
-            "recommendation": "Add a check for an empty list or return a default value (such as 0) when `values` is empty.\n\n```python\ndef average(values):\n    if not values:\n        return 0\n    return sum(values) / len(values)\n```",
+            "title": "Potential ZeroDivisionError in `average` when input list is empty",
+            "explanation": "Dividing by `len(values)` without checking for zero leads to a runtime ZeroDivisionError if `values` is empty, causing the program to crash.",
+            "recommendation": "Add a check for an empty list before performing the division, e.g.,\n```python\nif not values:\n    return 0  # or raise ValueError(\"values must not be empty\")\nreturn sum(values) / len(values)\n```",
             "line": 4,
             "source": "ai",
             "confidence": "high",
             "beginner_explanation": {
-              "problem": "Dividing by zero causes your program to crash.",
-              "cause": "When the input list is empty, its length is zero, and dividing any number by zero is mathematically undefined.",
-              "impact": "Your application will crash with a ZeroDivisionError when processing empty data collections.",
-              "fix": "Check if the list is empty before performing the division.",
-              "example": "if not values: return 0",
-              "concept": "Zero Division Error"
+              "problem": "The function divides by the length of the list without checking if the list is empty.",
+              "cause": "When the list is empty, `len(values)` is 0, causing division by zero.",
+              "impact": "The program will raise a ZeroDivisionError and crash.",
+              "fix": "Check if the list is empty before dividing, or handle the case appropriately.",
+              "example": "def average(values):\n    if not values:\n        return 0  # or raise ValueError\n    return sum(values) / len(values)",
+              "concept": "Division by zero, input validation"
             }
           }
         ]
@@ -2614,7 +2712,7 @@
       "ai_status": "available",
       "fallback_reason": null,
       "failure_category": null,
-      "static_finding_count": 3,
+      "static_finding_count": 1,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
       "ai_line_rejections": [],
@@ -2631,33 +2729,12 @@
             "column": 0,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
-          },
-          {
-            "category": "security",
-            "severity": "critical",
-            "title": "[W0123] eval-used",
-            "description": "Use of eval",
-            "recommendation": "Replace eval() with ast.literal_eval() or a safer alternative.",
-            "line": 4,
-            "source": "pylint",
-            "column": 11,
-            "team_standard": false,
-            "standard_id": "",
-            "standard_name": ""
-          },
-          {
-            "category": "security",
-            "severity": "warning",
-            "title": "[B307] blacklist",
-            "description": "Use of possibly insecure function - consider using safer ast.literal_eval.",
-            "recommendation": "eval() is a security risk. Use ast.literal_eval() for safe literal parsing.",
-            "line": 4,
-            "source": "bandit",
-            "column": 11,
-            "team_standard": false,
-            "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "ast",
+              "bandit",
+              "pylint"
+            ]
           }
         ],
         "ai_only": [],
@@ -2673,33 +2750,12 @@
             "column": 0,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
-          },
-          {
-            "category": "security",
-            "severity": "critical",
-            "title": "[W0123] eval-used",
-            "description": "Use of eval",
-            "recommendation": "Replace eval() with ast.literal_eval() or a safer alternative.",
-            "line": 4,
-            "source": "pylint",
-            "column": 11,
-            "team_standard": false,
-            "standard_id": "",
-            "standard_name": ""
-          },
-          {
-            "category": "security",
-            "severity": "warning",
-            "title": "[B307] blacklist",
-            "description": "Use of possibly insecure function - consider using safer ast.literal_eval.",
-            "recommendation": "eval() is a security risk. Use ast.literal_eval() for safe literal parsing.",
-            "line": 4,
-            "source": "bandit",
-            "column": 11,
-            "team_standard": false,
-            "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "ast",
+              "bandit",
+              "pylint"
+            ]
           }
         ]
       }
@@ -2710,10 +2766,10 @@
       "bug_category": "security",
       "ground_truth": "Calling exec on untrusted input allows arbitrary Python code execution.",
       "language": "python",
-      "ai_status": "unavailable",
-      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
-      "static_finding_count": 2,
+      "ai_status": "available",
+      "fallback_reason": null,
+      "failure_category": null,
+      "static_finding_count": 1,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
       "ai_line_rejections": [],
@@ -2730,20 +2786,12 @@
             "column": 0,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
-          },
-          {
-            "category": "security",
-            "severity": "critical",
-            "title": "[W0122] exec-used",
-            "description": "Use of exec",
-            "recommendation": "Remove exec() — it is a security risk and makes code hard to analyse.",
-            "line": 4,
-            "source": "pylint",
-            "column": 4,
-            "team_standard": false,
-            "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "ast",
+              "bandit",
+              "pylint"
+            ]
           }
         ],
         "ai_only": [],
@@ -2759,20 +2807,12 @@
             "column": 0,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
-          },
-          {
-            "category": "security",
-            "severity": "critical",
-            "title": "[W0122] exec-used",
-            "description": "Use of exec",
-            "recommendation": "Remove exec() — it is a security risk and makes code hard to analyse.",
-            "line": 4,
-            "source": "pylint",
-            "column": 4,
-            "team_standard": false,
-            "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "ast",
+              "bandit",
+              "pylint"
+            ]
           }
         ]
       }
@@ -2786,7 +2826,7 @@
       "ai_status": "available",
       "fallback_reason": null,
       "failure_category": null,
-      "static_finding_count": 2,
+      "static_finding_count": 1,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
       "ai_line_rejections": [],
@@ -2803,20 +2843,11 @@
             "column": 0,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
-          },
-          {
-            "category": "security",
-            "severity": "info",
-            "title": "[B105] hardcoded_password_string",
-            "description": "Possible hardcoded password: 'demo-password'",
-            "recommendation": "Replace hardcoded password string with an environment variable or secret manager.",
-            "line": 4,
-            "source": "bandit",
-            "column": 15,
-            "team_standard": false,
-            "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit",
+              "secrets"
+            ]
           }
         ],
         "ai_only": [],
@@ -2832,20 +2863,11 @@
             "column": 0,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
-          },
-          {
-            "category": "security",
-            "severity": "info",
-            "title": "[B105] hardcoded_password_string",
-            "description": "Possible hardcoded password: 'demo-password'",
-            "recommendation": "Replace hardcoded password string with an environment variable or secret manager.",
-            "line": 4,
-            "source": "bandit",
-            "column": 15,
-            "team_standard": false,
-            "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit",
+              "secrets"
+            ]
           }
         ]
       }
@@ -2876,7 +2898,10 @@
             "column": 0,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "secrets"
+            ]
           }
         ],
         "ai_only": [],
@@ -2892,7 +2917,10 @@
             "column": 0,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "secrets"
+            ]
           }
         ]
       }
@@ -2903,9 +2931,9 @@
       "bug_category": "security",
       "ground_truth": "User input is interpolated into SQL text, allowing an attacker to alter the query.",
       "language": "python",
-      "ai_status": "unavailable",
-      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
+      "ai_status": "available",
+      "fallback_reason": null,
+      "failure_category": null,
       "static_finding_count": 1,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -2920,10 +2948,13 @@
             "recommendation": "Possible SQL injection via string formatting. Use parameterised queries.",
             "line": 4,
             "source": "bandit",
-            "column": 26,
+            "column": 28,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           }
         ],
         "ai_only": [],
@@ -2936,10 +2967,13 @@
             "recommendation": "Possible SQL injection via string formatting. Use parameterised queries.",
             "line": 4,
             "source": "bandit",
-            "column": 26,
+            "column": 28,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           }
         ]
       }
@@ -2950,9 +2984,9 @@
       "bug_category": "security",
       "ground_truth": "Untrusted input is passed to a shell command string, enabling command injection.",
       "language": "python",
-      "ai_status": "unavailable",
-      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
+      "ai_status": "available",
+      "fallback_reason": null,
+      "failure_category": null,
       "static_finding_count": 1,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -2970,7 +3004,10 @@
             "column": 4,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           }
         ],
         "ai_only": [],
@@ -2986,7 +3023,10 @@
             "column": 4,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           }
         ]
       }
@@ -2999,7 +3039,7 @@
       "language": "python",
       "ai_status": "unavailable",
       "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
+      "failure_category": "gemini_unknown",
       "static_finding_count": 3,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -3017,7 +3057,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           },
           {
             "category": "quality",
@@ -3030,7 +3073,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           },
           {
             "category": "security",
@@ -3043,7 +3089,10 @@
             "column": 0,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           }
         ],
         "ai_only": [],
@@ -3059,7 +3108,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           },
           {
             "category": "quality",
@@ -3072,7 +3124,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           },
           {
             "category": "security",
@@ -3085,7 +3140,10 @@
             "column": 0,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           }
         ]
       }
@@ -3096,9 +3154,9 @@
       "bug_category": "security",
       "ground_truth": "Deserializing untrusted bytes with pickle can execute attacker-controlled code.",
       "language": "python",
-      "ai_status": "unavailable",
-      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
+      "ai_status": "available",
+      "fallback_reason": null,
+      "failure_category": null,
       "static_finding_count": 2,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -3116,7 +3174,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           },
           {
             "category": "security",
@@ -3129,7 +3190,10 @@
             "column": 0,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           }
         ],
         "ai_only": [],
@@ -3145,7 +3209,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           },
           {
             "category": "security",
@@ -3158,7 +3225,10 @@
             "column": 0,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           }
         ]
       }
@@ -3169,9 +3239,9 @@
       "bug_category": "security",
       "ground_truth": "Using the unsafe YAML loader on untrusted data can construct arbitrary Python objects.",
       "language": "python",
-      "ai_status": "unavailable",
-      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
+      "ai_status": "available",
+      "fallback_reason": null,
+      "failure_category": null,
       "static_finding_count": 2,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -3189,7 +3259,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           },
           {
             "category": "security",
@@ -3202,7 +3275,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           }
         ],
         "ai_only": [],
@@ -3218,7 +3294,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           },
           {
             "category": "security",
@@ -3231,7 +3310,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           }
         ]
       }
@@ -3242,9 +3324,9 @@
       "bug_category": "security",
       "ground_truth": "MD5 is a fast, unsuitable password hash and does not provide password-specific work-factor protection.",
       "language": "python",
-      "ai_status": "unavailable",
-      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
+      "ai_status": "available",
+      "fallback_reason": null,
+      "failure_category": null,
       "static_finding_count": 1,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -3262,7 +3344,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           }
         ],
         "ai_only": [],
@@ -3278,7 +3363,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           }
         ]
       }
@@ -3289,9 +3377,9 @@
       "bug_category": "security",
       "ground_truth": "The predictable random module is used to generate a security token.",
       "language": "python",
-      "ai_status": "unavailable",
-      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
+      "ai_status": "available",
+      "fallback_reason": null,
+      "failure_category": null,
       "static_finding_count": 1,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -3309,7 +3397,10 @@
             "column": 19,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           }
         ],
         "ai_only": [],
@@ -3325,7 +3416,10 @@
             "column": 19,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           }
         ]
       }
@@ -3336,17 +3430,55 @@
       "bug_category": "security",
       "ground_truth": "A user-controlled path is joined to a storage directory and opened without traversal validation.",
       "language": "python",
-      "ai_status": "unavailable",
-      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
+      "ai_status": "available",
+      "fallback_reason": null,
+      "failure_category": null,
       "static_finding_count": 0,
-      "ai_finding_count": 0,
-      "ai_valid_finding_count": 0,
+      "ai_finding_count": 1,
+      "ai_valid_finding_count": 1,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [],
-        "ai_only": [],
-        "ai_plus_static": []
+        "ai_only": [
+          {
+            "severity": "critical",
+            "category": "security",
+            "title": "Path Traversal in `read_document`",
+            "explanation": "The `user_path` parameter is combined with `root` using `Path(root) / user_path`. If `user_path` contains absolute paths or path traversal sequences like `..`, it can escape the intended `root` directory and read arbitrary files on the filesystem.",
+            "recommendation": "Resolve the path and verify that it remains within the `root` directory before reading it, for example: `target = (Path(root) / user_path).resolve(); target.relative_to(Path(root).resolve())`.",
+            "line": 5,
+            "source": "ai",
+            "confidence": "high",
+            "beginner_explanation": {
+              "problem": "An attacker can supply input like `../../etc/passwd` to read sensitive files outside the allowed directory.",
+              "cause": "The code joins user input directly to a base directory without checking if the resulting path stays inside the base.",
+              "impact": "Unauthorized users could read system files or application secrets.",
+              "fix": "Check that the final resolved path starts with the root directory path before opening it.",
+              "example": "target = (Path(root) / user_path).resolve(); target.relative_to(Path(root).resolve())",
+              "concept": "Path Traversal"
+            }
+          }
+        ],
+        "ai_plus_static": [
+          {
+            "severity": "critical",
+            "category": "security",
+            "title": "Path Traversal in `read_document`",
+            "explanation": "The `user_path` parameter is combined with `root` using `Path(root) / user_path`. If `user_path` contains absolute paths or path traversal sequences like `..`, it can escape the intended `root` directory and read arbitrary files on the filesystem.",
+            "recommendation": "Resolve the path and verify that it remains within the `root` directory before reading it, for example: `target = (Path(root) / user_path).resolve(); target.relative_to(Path(root).resolve())`.",
+            "line": 5,
+            "source": "ai",
+            "confidence": "high",
+            "beginner_explanation": {
+              "problem": "An attacker can supply input like `../../etc/passwd` to read sensitive files outside the allowed directory.",
+              "cause": "The code joins user input directly to a base directory without checking if the resulting path stays inside the base.",
+              "impact": "Unauthorized users could read system files or application secrets.",
+              "fix": "Check that the final resolved path starts with the root directory path before opening it.",
+              "example": "target = (Path(root) / user_path).resolve(); target.relative_to(Path(root).resolve())",
+              "concept": "Path Traversal"
+            }
+          }
+        ]
       }
     },
     {
@@ -3357,7 +3489,7 @@
       "language": "python",
       "ai_status": "unavailable",
       "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
+      "failure_category": "gemini_unknown",
       "static_finding_count": 3,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -3375,7 +3507,10 @@
             "column": 13,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           },
           {
             "category": "security",
@@ -3388,7 +3523,10 @@
             "column": 18,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           },
           {
             "category": "complexity",
@@ -3401,7 +3539,10 @@
             "column": 13,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           }
         ],
         "ai_only": [],
@@ -3417,7 +3558,10 @@
             "column": 13,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           },
           {
             "category": "security",
@@ -3430,7 +3574,10 @@
             "column": 18,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           },
           {
             "category": "complexity",
@@ -3443,7 +3590,10 @@
             "column": 13,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           }
         ]
       }
@@ -3453,350 +3603,6 @@
       "is_buggy": true,
       "bug_category": "correctness",
       "ground_truth": "The broad exception handler silently discards failures, making the operation appear successful and hiding errors.",
-      "language": "python",
-      "ai_status": "unavailable",
-      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
-      "static_finding_count": 2,
-      "ai_finding_count": 0,
-      "ai_valid_finding_count": 0,
-      "ai_line_rejections": [],
-      "findings": {
-        "static_only": [
-          {
-            "category": "quality",
-            "severity": "warning",
-            "title": "[W0718] broad-exception-caught",
-            "description": "Catching too general exception Exception",
-            "recommendation": "Consult the Pylint documentation for `broad-exception-caught` (W0718).",
-            "line": 6,
-            "source": "pylint",
-            "column": 11,
-            "team_standard": false,
-            "standard_id": "",
-            "standard_name": ""
-          },
-          {
-            "category": "security",
-            "severity": "info",
-            "title": "[B110] try_except_pass",
-            "description": "Try, Except, Pass detected.",
-            "recommendation": "Log the exception before passing; silent except/pass hides errors.",
-            "line": 6,
-            "source": "bandit",
-            "column": 4,
-            "team_standard": false,
-            "standard_id": "",
-            "standard_name": ""
-          }
-        ],
-        "ai_only": [],
-        "ai_plus_static": [
-          {
-            "category": "quality",
-            "severity": "warning",
-            "title": "[W0718] broad-exception-caught",
-            "description": "Catching too general exception Exception",
-            "recommendation": "Consult the Pylint documentation for `broad-exception-caught` (W0718).",
-            "line": 6,
-            "source": "pylint",
-            "column": 11,
-            "team_standard": false,
-            "standard_id": "",
-            "standard_name": ""
-          },
-          {
-            "category": "security",
-            "severity": "info",
-            "title": "[B110] try_except_pass",
-            "description": "Try, Except, Pass detected.",
-            "recommendation": "Log the exception before passing; silent except/pass hides errors.",
-            "line": 6,
-            "source": "bandit",
-            "column": 4,
-            "team_standard": false,
-            "standard_id": "",
-            "standard_name": ""
-          }
-        ]
-      }
-    },
-    {
-      "id": "bug-017-mutable-default",
-      "is_buggy": true,
-      "bug_category": "correctness",
-      "ground_truth": "The default list is shared between calls, so values from earlier invocations leak into later results.",
-      "language": "python",
-      "ai_status": "unavailable",
-      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
-      "static_finding_count": 2,
-      "ai_finding_count": 0,
-      "ai_valid_finding_count": 0,
-      "ai_line_rejections": [],
-      "findings": {
-        "static_only": [
-          {
-            "category": "quality",
-            "severity": "warning",
-            "title": "Mutable default argument",
-            "description": "Function `add_item` uses a mutable object as a default argument. This object is shared across all calls.",
-            "recommendation": "Use `None` as the default and initialise inside the function body.",
-            "line": 2,
-            "source": "ast",
-            "column": 0,
-            "team_standard": false,
-            "standard_id": "",
-            "standard_name": ""
-          },
-          {
-            "category": "quality",
-            "severity": "warning",
-            "title": "[W0102] dangerous-default-value",
-            "description": "Dangerous default value [] as argument",
-            "recommendation": "Use None as the default and initialise inside the function.",
-            "line": 2,
-            "source": "pylint",
-            "column": 0,
-            "team_standard": false,
-            "standard_id": "",
-            "standard_name": ""
-          }
-        ],
-        "ai_only": [],
-        "ai_plus_static": [
-          {
-            "category": "quality",
-            "severity": "warning",
-            "title": "Mutable default argument",
-            "description": "Function `add_item` uses a mutable object as a default argument. This object is shared across all calls.",
-            "recommendation": "Use `None` as the default and initialise inside the function body.",
-            "line": 2,
-            "source": "ast",
-            "column": 0,
-            "team_standard": false,
-            "standard_id": "",
-            "standard_name": ""
-          },
-          {
-            "category": "quality",
-            "severity": "warning",
-            "title": "[W0102] dangerous-default-value",
-            "description": "Dangerous default value [] as argument",
-            "recommendation": "Use None as the default and initialise inside the function.",
-            "line": 2,
-            "source": "pylint",
-            "column": 0,
-            "team_standard": false,
-            "standard_id": "",
-            "standard_name": ""
-          }
-        ]
-      }
-    },
-    {
-      "id": "bug-018-missing-return",
-      "is_buggy": true,
-      "bug_category": "correctness",
-      "ground_truth": "The function calculates a discounted price but discards it because the result is not returned.",
-      "language": "python",
-      "ai_status": "unavailable",
-      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
-      "static_finding_count": 1,
-      "ai_finding_count": 0,
-      "ai_valid_finding_count": 0,
-      "ai_line_rejections": [],
-      "findings": {
-        "static_only": [
-          {
-            "category": "quality",
-            "severity": "warning",
-            "title": "[W0104] pointless-statement",
-            "description": "Statement seems to have no effect",
-            "recommendation": "Consult the Pylint documentation for `pointless-statement` (W0104).",
-            "line": 4,
-            "source": "pylint",
-            "column": 4,
-            "team_standard": false,
-            "standard_id": "",
-            "standard_name": ""
-          }
-        ],
-        "ai_only": [],
-        "ai_plus_static": [
-          {
-            "category": "quality",
-            "severity": "warning",
-            "title": "[W0104] pointless-statement",
-            "description": "Statement seems to have no effect",
-            "recommendation": "Consult the Pylint documentation for `pointless-statement` (W0104).",
-            "line": 4,
-            "source": "pylint",
-            "column": 4,
-            "team_standard": false,
-            "standard_id": "",
-            "standard_name": ""
-          }
-        ]
-      }
-    },
-    {
-      "id": "bug-019-off-by-one",
-      "is_buggy": true,
-      "bug_category": "correctness",
-      "ground_truth": "Subtracting one from the range stop value skips the final element.",
-      "language": "python",
-      "ai_status": "unavailable",
-      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
-      "static_finding_count": 0,
-      "ai_finding_count": 0,
-      "ai_valid_finding_count": 0,
-      "ai_line_rejections": [],
-      "findings": {
-        "static_only": [],
-        "ai_only": [],
-        "ai_plus_static": []
-      }
-    },
-    {
-      "id": "bug-020-remove-while-iterating",
-      "is_buggy": true,
-      "bug_category": "correctness",
-      "ground_truth": "Removing elements from a list while iterating over it can skip adjacent matching elements.",
-      "language": "python",
-      "ai_status": "unavailable",
-      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
-      "static_finding_count": 0,
-      "ai_finding_count": 0,
-      "ai_valid_finding_count": 0,
-      "ai_line_rejections": [],
-      "findings": {
-        "static_only": [],
-        "ai_only": [],
-        "ai_plus_static": []
-      }
-    },
-    {
-      "id": "bug-021-identity-string",
-      "is_buggy": true,
-      "bug_category": "correctness",
-      "ground_truth": "The identity operator checks object identity rather than string value equality.",
-      "language": "python",
-      "ai_status": "unavailable",
-      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
-      "static_finding_count": 1,
-      "ai_finding_count": 0,
-      "ai_valid_finding_count": 0,
-      "ai_line_rejections": [],
-      "findings": {
-        "static_only": [
-          {
-            "category": "complexity",
-            "severity": "info",
-            "title": "[R0123] literal-comparison",
-            "description": "In 'state is 'ready'', use '==' when comparing constant literals not 'is' ('state == 'ready'')",
-            "recommendation": "Consult the Pylint documentation for `literal-comparison` (R0123).",
-            "line": 4,
-            "source": "pylint",
-            "column": 11,
-            "team_standard": false,
-            "standard_id": "",
-            "standard_name": ""
-          }
-        ],
-        "ai_only": [],
-        "ai_plus_static": [
-          {
-            "category": "complexity",
-            "severity": "info",
-            "title": "[R0123] literal-comparison",
-            "description": "In 'state is 'ready'', use '==' when comparing constant literals not 'is' ('state == 'ready'')",
-            "recommendation": "Consult the Pylint documentation for `literal-comparison` (R0123).",
-            "line": 4,
-            "source": "pylint",
-            "column": 11,
-            "team_standard": false,
-            "standard_id": "",
-            "standard_name": ""
-          }
-        ]
-      }
-    },
-    {
-      "id": "bug-022-float-equality",
-      "is_buggy": true,
-      "bug_category": "correctness",
-      "ground_truth": "Exact equality on a computed floating-point value can fail because of representation rounding.",
-      "language": "python",
-      "ai_status": "unavailable",
-      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
-      "static_finding_count": 0,
-      "ai_finding_count": 0,
-      "ai_valid_finding_count": 0,
-      "ai_line_rejections": [],
-      "findings": {
-        "static_only": [],
-        "ai_only": [],
-        "ai_plus_static": []
-      }
-    },
-    {
-      "id": "bug-023-unclosed-file",
-      "is_buggy": true,
-      "bug_category": "quality",
-      "ground_truth": "The opened file is not managed by a context manager and may remain open if reading raises an exception.",
-      "language": "python",
-      "ai_status": "unavailable",
-      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
-      "static_finding_count": 1,
-      "ai_finding_count": 0,
-      "ai_valid_finding_count": 0,
-      "ai_line_rejections": [],
-      "findings": {
-        "static_only": [
-          {
-            "category": "complexity",
-            "severity": "info",
-            "title": "[R1732] consider-using-with",
-            "description": "Consider using 'with' for resource-allocating operations",
-            "recommendation": "Consult the Pylint documentation for `consider-using-with` (R1732).",
-            "line": 4,
-            "source": "pylint",
-            "column": 13,
-            "team_standard": false,
-            "standard_id": "",
-            "standard_name": ""
-          }
-        ],
-        "ai_only": [],
-        "ai_plus_static": [
-          {
-            "category": "complexity",
-            "severity": "info",
-            "title": "[R1732] consider-using-with",
-            "description": "Consider using 'with' for resource-allocating operations",
-            "recommendation": "Consult the Pylint documentation for `consider-using-with` (R1732).",
-            "line": 4,
-            "source": "pylint",
-            "column": 13,
-            "team_standard": false,
-            "standard_id": "",
-            "standard_name": ""
-          }
-        ]
-      }
-    },
-    {
-      "id": "bug-024-request-no-timeout",
-      "is_buggy": true,
-      "bug_category": "correctness",
-      "ground_truth": "The outbound HTTP request has no timeout and can block indefinitely when the remote service stalls.",
       "language": "python",
       "ai_status": "available",
       "fallback_reason": null,
@@ -3810,6 +3616,506 @@
           {
             "category": "quality",
             "severity": "warning",
+            "title": "[W0718] broad-exception-caught",
+            "description": "Catching too general exception Exception",
+            "recommendation": "Consult the Pylint documentation for `broad-exception-caught` (W0718).",
+            "line": 6,
+            "source": "pylint",
+            "column": 11,
+            "team_standard": false,
+            "standard_id": "",
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
+          },
+          {
+            "category": "security",
+            "severity": "info",
+            "title": "[B110] try_except_pass",
+            "description": "Try, Except, Pass detected.",
+            "recommendation": "Log the exception before passing; silent except/pass hides errors.",
+            "line": 6,
+            "source": "bandit",
+            "column": 4,
+            "team_standard": false,
+            "standard_id": "",
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
+          }
+        ],
+        "ai_only": [],
+        "ai_plus_static": [
+          {
+            "category": "quality",
+            "severity": "warning",
+            "title": "[W0718] broad-exception-caught",
+            "description": "Catching too general exception Exception",
+            "recommendation": "Consult the Pylint documentation for `broad-exception-caught` (W0718).",
+            "line": 6,
+            "source": "pylint",
+            "column": 11,
+            "team_standard": false,
+            "standard_id": "",
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
+          },
+          {
+            "category": "security",
+            "severity": "info",
+            "title": "[B110] try_except_pass",
+            "description": "Try, Except, Pass detected.",
+            "recommendation": "Log the exception before passing; silent except/pass hides errors.",
+            "line": 6,
+            "source": "bandit",
+            "column": 4,
+            "team_standard": false,
+            "standard_id": "",
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bug-017-mutable-default",
+      "is_buggy": true,
+      "bug_category": "correctness",
+      "ground_truth": "The default list is shared between calls, so values from earlier invocations leak into later results.",
+      "language": "python",
+      "ai_status": "available",
+      "fallback_reason": null,
+      "failure_category": null,
+      "static_finding_count": 2,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
+      "ai_line_rejections": [],
+      "findings": {
+        "static_only": [
+          {
+            "category": "quality",
+            "severity": "warning",
+            "title": "Mutable default argument",
+            "description": "Function `add_item` uses a mutable object as a default argument. This object is shared across all calls.",
+            "recommendation": "Use `None` as the default and initialise inside the function body.",
+            "line": 2,
+            "source": "ast",
+            "column": 0,
+            "team_standard": false,
+            "standard_id": "",
+            "standard_name": "",
+            "detection_sources": [
+              "ast"
+            ]
+          },
+          {
+            "category": "quality",
+            "severity": "warning",
+            "title": "[W0102] dangerous-default-value",
+            "description": "Dangerous default value [] as argument",
+            "recommendation": "Use None as the default and initialise inside the function.",
+            "line": 2,
+            "source": "pylint",
+            "column": 0,
+            "team_standard": false,
+            "standard_id": "",
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
+          }
+        ],
+        "ai_only": [],
+        "ai_plus_static": [
+          {
+            "category": "quality",
+            "severity": "warning",
+            "title": "Mutable default argument",
+            "description": "Function `add_item` uses a mutable object as a default argument. This object is shared across all calls.",
+            "recommendation": "Use `None` as the default and initialise inside the function body.",
+            "line": 2,
+            "source": "ast",
+            "column": 0,
+            "team_standard": false,
+            "standard_id": "",
+            "standard_name": "",
+            "detection_sources": [
+              "ast"
+            ]
+          },
+          {
+            "category": "quality",
+            "severity": "warning",
+            "title": "[W0102] dangerous-default-value",
+            "description": "Dangerous default value [] as argument",
+            "recommendation": "Use None as the default and initialise inside the function.",
+            "line": 2,
+            "source": "pylint",
+            "column": 0,
+            "team_standard": false,
+            "standard_id": "",
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bug-018-missing-return",
+      "is_buggy": true,
+      "bug_category": "correctness",
+      "ground_truth": "The function calculates a discounted price but discards it because the result is not returned.",
+      "language": "python",
+      "ai_status": "available",
+      "fallback_reason": null,
+      "failure_category": null,
+      "static_finding_count": 1,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
+      "ai_line_rejections": [],
+      "findings": {
+        "static_only": [
+          {
+            "category": "quality",
+            "severity": "warning",
+            "title": "[W0104] pointless-statement",
+            "description": "Statement seems to have no effect",
+            "recommendation": "Consult the Pylint documentation for `pointless-statement` (W0104).",
+            "line": 4,
+            "source": "pylint",
+            "column": 4,
+            "team_standard": false,
+            "standard_id": "",
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
+          }
+        ],
+        "ai_only": [],
+        "ai_plus_static": [
+          {
+            "category": "quality",
+            "severity": "warning",
+            "title": "[W0104] pointless-statement",
+            "description": "Statement seems to have no effect",
+            "recommendation": "Consult the Pylint documentation for `pointless-statement` (W0104).",
+            "line": 4,
+            "source": "pylint",
+            "column": 4,
+            "team_standard": false,
+            "standard_id": "",
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bug-019-off-by-one",
+      "is_buggy": true,
+      "bug_category": "correctness",
+      "ground_truth": "Subtracting one from the range stop value skips the final element.",
+      "language": "python",
+      "ai_status": "available",
+      "fallback_reason": null,
+      "failure_category": null,
+      "static_finding_count": 0,
+      "ai_finding_count": 1,
+      "ai_valid_finding_count": 1,
+      "ai_line_rejections": [],
+      "findings": {
+        "static_only": [],
+        "ai_only": [
+          {
+            "severity": "error",
+            "category": "quality",
+            "title": "Off-by-one error in range length calculation",
+            "explanation": "The loop uses `range(len(items) - 1)` which excludes the final element of the `items` list from being processed and appended to the `processed` result.",
+            "recommendation": "Change the loop range to `range(len(items))` or iterate over `items` directly using `for item in items:`.",
+            "line": 5,
+            "source": "ai",
+            "confidence": "high",
+            "beginner_explanation": {
+              "problem": "The last item in the list is missing from the final result.",
+              "cause": "Subtracting 1 from the length of the list in `range(len(items) - 1)` stops the loop one element early.",
+              "impact": "Data is silently lost or ignored during processing.",
+              "fix": "Iterate over the entire list without subtracting 1, such as `for item in items:`.",
+              "example": "for item in items:\n    processed.append(item)",
+              "concept": "Off-by-one error"
+            }
+          }
+        ],
+        "ai_plus_static": [
+          {
+            "severity": "error",
+            "category": "quality",
+            "title": "Off-by-one error in range length calculation",
+            "explanation": "The loop uses `range(len(items) - 1)` which excludes the final element of the `items` list from being processed and appended to the `processed` result.",
+            "recommendation": "Change the loop range to `range(len(items))` or iterate over `items` directly using `for item in items:`.",
+            "line": 5,
+            "source": "ai",
+            "confidence": "high",
+            "beginner_explanation": {
+              "problem": "The last item in the list is missing from the final result.",
+              "cause": "Subtracting 1 from the length of the list in `range(len(items) - 1)` stops the loop one element early.",
+              "impact": "Data is silently lost or ignored during processing.",
+              "fix": "Iterate over the entire list without subtracting 1, such as `for item in items:`.",
+              "example": "for item in items:\n    processed.append(item)",
+              "concept": "Off-by-one error"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "bug-020-remove-while-iterating",
+      "is_buggy": true,
+      "bug_category": "correctness",
+      "ground_truth": "Removing elements from a list while iterating over it can skip adjacent matching elements.",
+      "language": "python",
+      "ai_status": "available",
+      "fallback_reason": null,
+      "failure_category": null,
+      "static_finding_count": 0,
+      "ai_finding_count": 1,
+      "ai_valid_finding_count": 1,
+      "ai_line_rejections": [],
+      "findings": {
+        "static_only": [],
+        "ai_only": [
+          {
+            "severity": "error",
+            "category": "quality",
+            "title": "Modifying list `items` while iterating over it",
+            "explanation": "Iterating over a list `items` while removing items from it using `items.remove(item)` alters the list's indexing, causing subsequent elements to be skipped.",
+            "recommendation": "Iterate over a copy of the list or use a list comprehension to filter items, such as `items[:] = [item for item in items if item]`.",
+            "line": 4,
+            "source": "ai",
+            "confidence": "high",
+            "beginner_explanation": {
+              "problem": "Items are being removed from the list `items` while a `for` loop is actively reading through it.",
+              "cause": "Python loops rely on an index to track progress. When an item is removed, all subsequent items shift left, causing the loop to skip the next item.",
+              "impact": "Some empty items may fail to be removed from the list.",
+              "fix": "Create a new list or iterate over a slice copy of the list when modifying it.",
+              "example": "items[:] = [item for item in items if item]",
+              "concept": "List mutation during iteration"
+            }
+          }
+        ],
+        "ai_plus_static": [
+          {
+            "severity": "error",
+            "category": "quality",
+            "title": "Modifying list `items` while iterating over it",
+            "explanation": "Iterating over a list `items` while removing items from it using `items.remove(item)` alters the list's indexing, causing subsequent elements to be skipped.",
+            "recommendation": "Iterate over a copy of the list or use a list comprehension to filter items, such as `items[:] = [item for item in items if item]`.",
+            "line": 4,
+            "source": "ai",
+            "confidence": "high",
+            "beginner_explanation": {
+              "problem": "Items are being removed from the list `items` while a `for` loop is actively reading through it.",
+              "cause": "Python loops rely on an index to track progress. When an item is removed, all subsequent items shift left, causing the loop to skip the next item.",
+              "impact": "Some empty items may fail to be removed from the list.",
+              "fix": "Create a new list or iterate over a slice copy of the list when modifying it.",
+              "example": "items[:] = [item for item in items if item]",
+              "concept": "List mutation during iteration"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "bug-021-identity-string",
+      "is_buggy": true,
+      "bug_category": "correctness",
+      "ground_truth": "The identity operator checks object identity rather than string value equality.",
+      "language": "python",
+      "ai_status": "available",
+      "fallback_reason": null,
+      "failure_category": null,
+      "static_finding_count": 1,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
+      "ai_line_rejections": [],
+      "findings": {
+        "static_only": [
+          {
+            "category": "complexity",
+            "severity": "info",
+            "title": "[R0123] literal-comparison",
+            "description": "In 'state is 'ready'', use '==' when comparing constant literals not 'is' ('state == 'ready'')",
+            "recommendation": "Consult the Pylint documentation for `literal-comparison` (R0123).",
+            "line": 4,
+            "source": "pylint",
+            "column": 11,
+            "team_standard": false,
+            "standard_id": "",
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
+          }
+        ],
+        "ai_only": [],
+        "ai_plus_static": [
+          {
+            "category": "complexity",
+            "severity": "info",
+            "title": "[R0123] literal-comparison",
+            "description": "In 'state is 'ready'', use '==' when comparing constant literals not 'is' ('state == 'ready'')",
+            "recommendation": "Consult the Pylint documentation for `literal-comparison` (R0123).",
+            "line": 4,
+            "source": "pylint",
+            "column": 11,
+            "team_standard": false,
+            "standard_id": "",
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bug-022-float-equality",
+      "is_buggy": true,
+      "bug_category": "correctness",
+      "ground_truth": "Exact equality on a computed floating-point value can fail because of representation rounding.",
+      "language": "python",
+      "ai_status": "available",
+      "fallback_reason": null,
+      "failure_category": null,
+      "static_finding_count": 0,
+      "ai_finding_count": 1,
+      "ai_valid_finding_count": 1,
+      "ai_line_rejections": [],
+      "findings": {
+        "static_only": [],
+        "ai_only": [
+          {
+            "severity": "warning",
+            "category": "quality",
+            "title": "Direct floating-point equality check",
+            "explanation": "Comparing floating-point values using `==` (in `value == 0.1`) can lead to unexpected results due to rounding errors inherent in IEEE 754 floating-point representation.",
+            "recommendation": "Use `math.isclose()` to compare floating-point numbers with a tolerance instead of direct equality.",
+            "line": 4,
+            "source": "ai",
+            "confidence": "high",
+            "beginner_explanation": {
+              "problem": "Comparing decimals directly with == can give the wrong answer.",
+              "cause": "Computers cannot store every decimal number perfectly, leading to tiny rounding differences.",
+              "impact": "Your conditional checks might fail even when the numbers look equal to a human.",
+              "fix": "Use math.isclose(value, 0.1) instead of value == 0.1.",
+              "example": "import math\nmath.isclose(value, 0.1)",
+              "concept": "Floating-point precision"
+            }
+          }
+        ],
+        "ai_plus_static": [
+          {
+            "severity": "warning",
+            "category": "quality",
+            "title": "Direct floating-point equality check",
+            "explanation": "Comparing floating-point values using `==` (in `value == 0.1`) can lead to unexpected results due to rounding errors inherent in IEEE 754 floating-point representation.",
+            "recommendation": "Use `math.isclose()` to compare floating-point numbers with a tolerance instead of direct equality.",
+            "line": 4,
+            "source": "ai",
+            "confidence": "high",
+            "beginner_explanation": {
+              "problem": "Comparing decimals directly with == can give the wrong answer.",
+              "cause": "Computers cannot store every decimal number perfectly, leading to tiny rounding differences.",
+              "impact": "Your conditional checks might fail even when the numbers look equal to a human.",
+              "fix": "Use math.isclose(value, 0.1) instead of value == 0.1.",
+              "example": "import math\nmath.isclose(value, 0.1)",
+              "concept": "Floating-point precision"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "bug-023-unclosed-file",
+      "is_buggy": true,
+      "bug_category": "quality",
+      "ground_truth": "The opened file is not managed by a context manager and may remain open if reading raises an exception.",
+      "language": "python",
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_unknown",
+      "static_finding_count": 1,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
+      "ai_line_rejections": [],
+      "findings": {
+        "static_only": [
+          {
+            "category": "complexity",
+            "severity": "info",
+            "title": "[R1732] consider-using-with",
+            "description": "Consider using 'with' for resource-allocating operations",
+            "recommendation": "Consult the Pylint documentation for `consider-using-with` (R1732).",
+            "line": 4,
+            "source": "pylint",
+            "column": 13,
+            "team_standard": false,
+            "standard_id": "",
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
+          }
+        ],
+        "ai_only": [],
+        "ai_plus_static": [
+          {
+            "category": "complexity",
+            "severity": "info",
+            "title": "[R1732] consider-using-with",
+            "description": "Consider using 'with' for resource-allocating operations",
+            "recommendation": "Consult the Pylint documentation for `consider-using-with` (R1732).",
+            "line": 4,
+            "source": "pylint",
+            "column": 13,
+            "team_standard": false,
+            "standard_id": "",
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bug-024-request-no-timeout",
+      "is_buggy": true,
+      "bug_category": "correctness",
+      "ground_truth": "The outbound HTTP request has no timeout and can block indefinitely when the remote service stalls.",
+      "language": "python",
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_unknown",
+      "static_finding_count": 2,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
+      "ai_line_rejections": [],
+      "findings": {
+        "static_only": [
+          {
+            "category": "quality",
+            "severity": "warning",
             "title": "[W3101] missing-timeout",
             "description": "Missing timeout argument for method 'requests.get' can cause your program to hang indefinitely",
             "recommendation": "Consult the Pylint documentation for `missing-timeout` (W3101).",
@@ -3818,7 +4124,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           },
           {
             "category": "security",
@@ -3831,7 +4140,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           }
         ],
         "ai_only": [],
@@ -3847,7 +4159,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           },
           {
             "category": "security",
@@ -3860,7 +4175,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           }
         ]
       }
@@ -3891,7 +4209,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           },
           {
             "category": "quality",
@@ -3904,7 +4225,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           },
           {
             "category": "security",
@@ -3917,7 +4241,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           }
         ],
         "ai_only": [],
@@ -3933,7 +4260,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           },
           {
             "category": "quality",
@@ -3946,7 +4276,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           },
           {
             "category": "security",
@@ -3959,7 +4292,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           }
         ]
       }
@@ -3990,7 +4326,10 @@
             "column": 8,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           },
           {
             "category": "quality",
@@ -4003,7 +4342,10 @@
             "column": 0,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "ast"
+            ]
           },
           {
             "category": "quality",
@@ -4016,7 +4358,10 @@
             "column": 4,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           },
           {
             "category": "complexity",
@@ -4029,7 +4374,10 @@
             "column": 0,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           },
           {
             "category": "complexity",
@@ -4042,7 +4390,10 @@
             "column": 0,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           }
         ],
         "ai_only": [],
@@ -4058,7 +4409,10 @@
             "column": 8,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           },
           {
             "category": "quality",
@@ -4071,7 +4425,10 @@
             "column": 0,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "ast"
+            ]
           },
           {
             "category": "quality",
@@ -4084,7 +4441,10 @@
             "column": 4,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           },
           {
             "category": "complexity",
@@ -4097,7 +4457,10 @@
             "column": 0,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           },
           {
             "category": "complexity",
@@ -4110,7 +4473,10 @@
             "column": 0,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           }
         ]
       }
@@ -4134,19 +4500,19 @@
           {
             "severity": "error",
             "category": "quality",
-            "title": "List aliasing causes unintended mutation in `clear_and_restore`",
-            "explanation": "In `clear_and_restore`, `backup = items` assigns a reference to the same list object rather than creating a new list. Consequently, calling `items.clear()` clears the list referenced by both `items` and `backup`, resulting in an empty list being returned.",
-            "recommendation": "Create a shallow copy of the list using `backup = list(items)` or `backup = items[:]` before calling `items.clear()`.",
+            "title": "Unintended List Aliasing in `clear_and_restore`",
+            "explanation": "In `clear_and_restore`, `backup = items` creates a reference to the same list object rather than a copy. Calling `items.clear()` clears the shared list, so returning `backup` returns an empty list.",
+            "recommendation": "Create a shallow copy of the list using `backup = list(items)` or `backup = items.copy()` before clearing.",
             "line": 4,
             "source": "ai",
             "confidence": "high",
             "beginner_explanation": {
-              "problem": "The backup list becomes empty when the original list is cleared.",
-              "cause": "In Python, assigning a list variable to another variable (backup = items) makes both variables point to the exact same list in memory rather than making a separate copy.",
-              "impact": "You lose the data you intended to back up because clearing one variable clears the other.",
-              "fix": "Create a copy of the list using list() or slicing like backup = list(items).",
+              "problem": "The function returns an empty list instead of the original items.",
+              "cause": "In Python, assigning a list to a new variable name like `backup = items` makes both variables point to the exact same list in memory. Clearing one clears both.",
+              "impact": "You lose the original data you intended to back up.",
+              "fix": "Make a copy of the list using `backup = list(items)`.",
               "example": "backup = list(items)",
-              "concept": "Aliasing and References"
+              "concept": "List Aliasing"
             }
           }
         ],
@@ -4154,19 +4520,19 @@
           {
             "severity": "error",
             "category": "quality",
-            "title": "List aliasing causes unintended mutation in `clear_and_restore`",
-            "explanation": "In `clear_and_restore`, `backup = items` assigns a reference to the same list object rather than creating a new list. Consequently, calling `items.clear()` clears the list referenced by both `items` and `backup`, resulting in an empty list being returned.",
-            "recommendation": "Create a shallow copy of the list using `backup = list(items)` or `backup = items[:]` before calling `items.clear()`.",
+            "title": "Unintended List Aliasing in `clear_and_restore`",
+            "explanation": "In `clear_and_restore`, `backup = items` creates a reference to the same list object rather than a copy. Calling `items.clear()` clears the shared list, so returning `backup` returns an empty list.",
+            "recommendation": "Create a shallow copy of the list using `backup = list(items)` or `backup = items.copy()` before clearing.",
             "line": 4,
             "source": "ai",
             "confidence": "high",
             "beginner_explanation": {
-              "problem": "The backup list becomes empty when the original list is cleared.",
-              "cause": "In Python, assigning a list variable to another variable (backup = items) makes both variables point to the exact same list in memory rather than making a separate copy.",
-              "impact": "You lose the data you intended to back up because clearing one variable clears the other.",
-              "fix": "Create a copy of the list using list() or slicing like backup = list(items).",
+              "problem": "The function returns an empty list instead of the original items.",
+              "cause": "In Python, assigning a list to a new variable name like `backup = items` makes both variables point to the exact same list in memory. Clearing one clears both.",
+              "impact": "You lose the original data you intended to back up.",
+              "fix": "Make a copy of the list using `backup = list(items)`.",
               "example": "backup = list(items)",
-              "concept": "Aliasing and References"
+              "concept": "List Aliasing"
             }
           }
         ]
@@ -4178,9 +4544,9 @@
       "bug_category": "correctness",
       "ground_truth": "Returning from the finally block suppresses any exception raised by the try block.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 2,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -4198,7 +4564,10 @@
             "column": 8,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           },
           {
             "category": "quality",
@@ -4211,7 +4580,10 @@
             "column": 8,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           }
         ],
         "ai_only": [],
@@ -4227,7 +4599,10 @@
             "column": 8,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           },
           {
             "category": "quality",
@@ -4240,7 +4615,10 @@
             "column": 8,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "pylint"
+            ]
           }
         ]
       }
@@ -4251,55 +4629,17 @@
       "bug_category": "correctness",
       "ground_truth": "The recursive function never checks a terminating base case and eventually raises RecursionError.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 0,
-      "ai_finding_count": 1,
-      "ai_valid_finding_count": 1,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [],
-        "ai_only": [
-          {
-            "severity": "critical",
-            "category": "quality",
-            "title": "Infinite recursion in `count_down` without base case",
-            "explanation": "The function `count_down` calls itself recursively with `count_down(number - 1)` without any conditional check to stop the recursion. This will cause a RecursionError at runtime.",
-            "recommendation": "Add a base case to terminate the recursion, for example:\n```python\ndef count_down(number):\n    if number <= 0:\n        return\n    return count_down(number - 1)\n```",
-            "line": 4,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "The function calls itself over and over again forever.",
-              "cause": "There is no condition (base case) to tell the function when to stop calling itself.",
-              "impact": "The program will crash with a RecursionError when it runs out of memory.",
-              "fix": "Add an 'if' statement to check when the function should stop and return.",
-              "example": "if number <= 0: return",
-              "concept": "Recursion"
-            }
-          }
-        ],
-        "ai_plus_static": [
-          {
-            "severity": "critical",
-            "category": "quality",
-            "title": "Infinite recursion in `count_down` without base case",
-            "explanation": "The function `count_down` calls itself recursively with `count_down(number - 1)` without any conditional check to stop the recursion. This will cause a RecursionError at runtime.",
-            "recommendation": "Add a base case to terminate the recursion, for example:\n```python\ndef count_down(number):\n    if number <= 0:\n        return\n    return count_down(number - 1)\n```",
-            "line": 4,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "The function calls itself over and over again forever.",
-              "cause": "There is no condition (base case) to tell the function when to stop calling itself.",
-              "impact": "The program will crash with a RecursionError when it runs out of memory.",
-              "fix": "Add an 'if' statement to check when the function should stop and return.",
-              "example": "if number <= 0: return",
-              "concept": "Recursion"
-            }
-          }
-        ]
+        "ai_only": [],
+        "ai_plus_static": []
       }
     },
     {
@@ -4308,9 +4648,9 @@
       "bug_category": "correctness",
       "ground_truth": "The function indexes the final element without checking whether the list is empty.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 0,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -4327,9 +4667,9 @@
       "bug_category": null,
       "ground_truth": "Handles empty input before dividing.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 0,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -4346,9 +4686,9 @@
       "bug_category": null,
       "ground_truth": "Rejects a zero bucket size before taking the remainder.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 0,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -4403,9 +4743,9 @@
       "bug_category": null,
       "ground_truth": "Reads the password from the process environment rather than embedding a credential.",
       "language": "python",
-      "ai_status": "unavailable",
-      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_quota_or_rate_limit",
+      "ai_status": "available",
+      "fallback_reason": null,
+      "failure_category": null,
       "static_finding_count": 0,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -4441,9 +4781,9 @@
       "bug_category": null,
       "ground_truth": "Passes user input as a SQL parameter instead of interpolating it into query text.",
       "language": "python",
-      "ai_status": "unavailable",
-      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
-      "failure_category": "gemini_unknown",
+      "ai_status": "available",
+      "fallback_reason": null,
+      "failure_category": null,
       "static_finding_count": 0,
       "ai_finding_count": 0,
       "ai_valid_finding_count": 0,
@@ -4480,7 +4820,10 @@
             "column": 0,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           },
           {
             "category": "security",
@@ -4493,7 +4836,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           },
           {
             "category": "security",
@@ -4506,7 +4852,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           }
         ],
         "ai_only": [],
@@ -4522,7 +4871,10 @@
             "column": 0,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           },
           {
             "category": "security",
@@ -4535,7 +4887,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           },
           {
             "category": "security",
@@ -4548,7 +4903,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           }
         ]
       }
@@ -4579,7 +4937,10 @@
             "column": 0,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           },
           {
             "category": "security",
@@ -4592,7 +4953,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           },
           {
             "category": "security",
@@ -4605,7 +4969,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           }
         ],
         "ai_only": [],
@@ -4621,7 +4988,10 @@
             "column": 0,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           },
           {
             "category": "security",
@@ -4634,7 +5004,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           },
           {
             "category": "security",
@@ -4647,7 +5020,10 @@
             "column": 11,
             "team_standard": false,
             "standard_id": "",
-            "standard_name": ""
+            "standard_name": "",
+            "detection_sources": [
+              "bandit"
+            ]
           }
         ]
       }
@@ -4700,51 +5076,13 @@
       "fallback_reason": null,
       "failure_category": null,
       "static_finding_count": 0,
-      "ai_finding_count": 1,
-      "ai_valid_finding_count": 1,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [],
-        "ai_only": [
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing type hints for `password_digest`",
-            "explanation": "Adding type hints to `password` and `password_hasher` improves code clarity and IDE support.",
-            "recommendation": "Add type annotations to the function parameters and return type.",
-            "line": 2,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "The function parameters do not declare their expected data types.",
-              "cause": "Type hints were omitted in the function signature.",
-              "impact": "It is slightly harder for other developers and tools to know what types are expected.",
-              "fix": "Add type hints like `def password_digest(password: str, password_hasher: Any) -> str:`",
-              "example": "def password_digest(password: str, password_hasher) -> str:",
-              "concept": "Type Hinting"
-            }
-          }
-        ],
-        "ai_plus_static": [
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing type hints for `password_digest`",
-            "explanation": "Adding type hints to `password` and `password_hasher` improves code clarity and IDE support.",
-            "recommendation": "Add type annotations to the function parameters and return type.",
-            "line": 2,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "The function parameters do not declare their expected data types.",
-              "cause": "Type hints were omitted in the function signature.",
-              "impact": "It is slightly harder for other developers and tools to know what types are expected.",
-              "fix": "Add type hints like `def password_digest(password: str, password_hasher: Any) -> str:`",
-              "example": "def password_digest(password: str, password_hasher) -> str:",
-              "concept": "Type Hinting"
-            }
-          }
-        ]
+        "ai_only": [],
+        "ai_plus_static": []
       }
     },
     {
@@ -4757,51 +5095,13 @@
       "fallback_reason": null,
       "failure_category": null,
       "static_finding_count": 0,
-      "ai_finding_count": 1,
-      "ai_valid_finding_count": 1,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [],
-        "ai_only": [
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing type annotations",
-            "explanation": "The function `make_reset_token` lacks a return type hint.",
-            "recommendation": "Add a return type hint, e.g., `def make_reset_token() -> str:`.",
-            "line": 3,
-            "source": "ai",
-            "confidence": "low",
-            "beginner_explanation": {
-              "problem": "The function does not specify what type of data it returns.",
-              "cause": "Type hints were omitted from the function signature.",
-              "impact": "It makes it slightly harder for other developers and IDEs to understand what the function outputs without reading its body.",
-              "fix": "Add `-> str` to the end of the function definition.",
-              "example": "def make_reset_token() -> str:",
-              "concept": "Type Hinting"
-            }
-          }
-        ],
-        "ai_plus_static": [
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing type annotations",
-            "explanation": "The function `make_reset_token` lacks a return type hint.",
-            "recommendation": "Add a return type hint, e.g., `def make_reset_token() -> str:`.",
-            "line": 3,
-            "source": "ai",
-            "confidence": "low",
-            "beginner_explanation": {
-              "problem": "The function does not specify what type of data it returns.",
-              "cause": "Type hints were omitted from the function signature.",
-              "impact": "It makes it slightly harder for other developers and IDEs to understand what the function outputs without reading its body.",
-              "fix": "Add `-> str` to the end of the function definition.",
-              "example": "def make_reset_token() -> str:",
-              "concept": "Type Hinting"
-            }
-          }
-        ]
+        "ai_only": [],
+        "ai_plus_static": []
       }
     },
     {
@@ -4886,55 +5186,17 @@
       "bug_category": null,
       "ground_truth": "Returns the calculated discounted price to the caller.",
       "language": "python",
-      "ai_status": "available",
-      "fallback_reason": null,
-      "failure_category": null,
+      "ai_status": "unavailable",
+      "fallback_reason": "Gemini provider request failed; static findings were preserved.",
+      "failure_category": "gemini_quota_or_rate_limit",
       "static_finding_count": 0,
-      "ai_finding_count": 1,
-      "ai_valid_finding_count": 1,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [],
-        "ai_only": [
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing Type Hints",
-            "explanation": "The function 'discounted_price' lacks type hints for its parameters and return value.",
-            "recommendation": "Add type hints to improve code readability and maintainability, such as def discounted_price(price: float, discount: float) -> float:",
-            "line": 2,
-            "source": "ai",
-            "confidence": "low",
-            "beginner_explanation": {
-              "problem": "The function does not specify what types of data it expects or returns.",
-              "cause": "Type hints are optional in Python.",
-              "impact": "It can be slightly harder for other developers to know what arguments to pass without reading the code inside.",
-              "fix": "Add type hints like ': float' to parameters and '-> float' to the function signature.",
-              "example": "def discounted_price(price: float, discount: float) -> float:",
-              "concept": "Type Hinting"
-            }
-          }
-        ],
-        "ai_plus_static": [
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing Type Hints",
-            "explanation": "The function 'discounted_price' lacks type hints for its parameters and return value.",
-            "recommendation": "Add type hints to improve code readability and maintainability, such as def discounted_price(price: float, discount: float) -> float:",
-            "line": 2,
-            "source": "ai",
-            "confidence": "low",
-            "beginner_explanation": {
-              "problem": "The function does not specify what types of data it expects or returns.",
-              "cause": "Type hints are optional in Python.",
-              "impact": "It can be slightly harder for other developers to know what arguments to pass without reading the code inside.",
-              "fix": "Add type hints like ': float' to parameters and '-> float' to the function signature.",
-              "example": "def discounted_price(price: float, discount: float) -> float:",
-              "concept": "Type Hinting"
-            }
-          }
-        ]
+        "ai_only": [],
+        "ai_plus_static": []
       }
     },
     {
@@ -4985,51 +5247,13 @@
       "fallback_reason": null,
       "failure_category": null,
       "static_finding_count": 0,
-      "ai_finding_count": 1,
-      "ai_valid_finding_count": 1,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [],
-        "ai_only": [
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing type hints",
-            "explanation": "Adding type hints to `is_ready` would improve code clarity and IDE support.",
-            "recommendation": "Add type annotations such as `def is_ready(state: str) -> bool:`.",
-            "line": 2,
-            "source": "ai",
-            "confidence": "low",
-            "beginner_explanation": {
-              "problem": "The function does not specify the types of its parameters or return value.",
-              "cause": "Python is dynamically typed, so type hints are optional.",
-              "impact": "It is slightly harder for other developers or tools to know what type of argument `state` expects.",
-              "fix": "Add type hints to the function signature.",
-              "example": "def is_ready(state: str) -> bool:",
-              "concept": "Type Hinting"
-            }
-          }
-        ],
-        "ai_plus_static": [
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing type hints",
-            "explanation": "Adding type hints to `is_ready` would improve code clarity and IDE support.",
-            "recommendation": "Add type annotations such as `def is_ready(state: str) -> bool:`.",
-            "line": 2,
-            "source": "ai",
-            "confidence": "low",
-            "beginner_explanation": {
-              "problem": "The function does not specify the types of its parameters or return value.",
-              "cause": "Python is dynamically typed, so type hints are optional.",
-              "impact": "It is slightly harder for other developers or tools to know what type of argument `state` expects.",
-              "fix": "Add type hints to the function signature.",
-              "example": "def is_ready(state: str) -> bool:",
-              "concept": "Type Hinting"
-            }
-          }
-        ]
+        "ai_only": [],
+        "ai_plus_static": []
       }
     },
     {
@@ -5061,51 +5285,13 @@
       "fallback_reason": null,
       "failure_category": null,
       "static_finding_count": 0,
-      "ai_finding_count": 1,
-      "ai_valid_finding_count": 1,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [],
-        "ai_only": [
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing type hints",
-            "explanation": "Adding type hints to the function parameters and return value improves code readability and maintainability.",
-            "recommendation": "Add type annotations such as `path: str -> str` to `read_first_line`.",
-            "line": 2,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "The function does not specify the expected data types for its inputs and outputs.",
-              "cause": "Python is dynamically typed, so type hints are optional.",
-              "impact": "Other developers or tools have to guess what type of argument `path` should be.",
-              "fix": "Add type hints to function signatures.",
-              "example": "def read_first_line(path: str) -> str:",
-              "concept": "Type Hinting"
-            }
-          }
-        ],
-        "ai_plus_static": [
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing type hints",
-            "explanation": "Adding type hints to the function parameters and return value improves code readability and maintainability.",
-            "recommendation": "Add type annotations such as `path: str -> str` to `read_first_line`.",
-            "line": 2,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "The function does not specify the expected data types for its inputs and outputs.",
-              "cause": "Python is dynamically typed, so type hints are optional.",
-              "impact": "Other developers or tools have to guess what type of argument `path` should be.",
-              "fix": "Add type hints to function signatures.",
-              "example": "def read_first_line(path: str) -> str:",
-              "concept": "Type Hinting"
-            }
-          }
-        ]
+        "ai_only": [],
+        "ai_plus_static": []
       }
     },
     {
@@ -5213,51 +5399,13 @@
       "fallback_reason": null,
       "failure_category": null,
       "static_finding_count": 0,
-      "ai_finding_count": 1,
-      "ai_valid_finding_count": 1,
+      "ai_finding_count": 0,
+      "ai_valid_finding_count": 0,
       "ai_line_rejections": [],
       "findings": {
         "static_only": [],
-        "ai_only": [
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing type hints",
-            "explanation": "The function `count_down` lacks type hints for its parameter and return value.",
-            "recommendation": "Add type hints to improve code readability and maintainability, such as def count_down(number: int) -> int:",
-            "line": 2,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "The function does not specify what data type the input `number` should be or what type it will return.",
-              "cause": "Python is dynamically typed, so type hints are optional.",
-              "impact": "Other developers or tools won't know the expected types without reading the function body.",
-              "fix": "Add type annotations like `number: int` and `-> int`.",
-              "example": "def count_down(number: int) -> int:",
-              "concept": "Type Hinting"
-            }
-          }
-        ],
-        "ai_plus_static": [
-          {
-            "severity": "info",
-            "category": "style",
-            "title": "Missing type hints",
-            "explanation": "The function `count_down` lacks type hints for its parameter and return value.",
-            "recommendation": "Add type hints to improve code readability and maintainability, such as def count_down(number: int) -> int:",
-            "line": 2,
-            "source": "ai",
-            "confidence": "high",
-            "beginner_explanation": {
-              "problem": "The function does not specify what data type the input `number` should be or what type it will return.",
-              "cause": "Python is dynamically typed, so type hints are optional.",
-              "impact": "Other developers or tools won't know the expected types without reading the function body.",
-              "fix": "Add type annotations like `number: int` and `-> int`.",
-              "example": "def count_down(number: int) -> int:",
-              "concept": "Type Hinting"
-            }
-          }
-        ]
+        "ai_only": [],
+        "ai_plus_static": []
       }
     },
     {

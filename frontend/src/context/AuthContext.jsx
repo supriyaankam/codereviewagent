@@ -1,33 +1,59 @@
+
 import { createContext, useContext, useEffect, useState } from 'react';
-import { onAuthStateChanged } from 'firebase/auth';
+import { onIdTokenChanged } from 'firebase/auth';
 import PropTypes from 'prop-types';
 import { auth, firebaseConfigured } from '../services/firebase';
 
 const AuthContext = createContext(null);
 
-/**
- * Wraps the app and makes the current Firebase user available everywhere
- * via useAuth(). Also exposes:
- *   loading          — true while Firebase resolves the initial auth state
- *   firebaseReady    — false when .env credentials are missing
- */
 export function AuthProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(null);
-  // If Firebase isn't configured we can resolve immediately (no user, not loading)
+  const [role, setRole] = useState(null);
   const [loading, setLoading] = useState(firebaseConfigured);
 
   useEffect(() => {
-    if (!firebaseConfigured) return; // nothing to subscribe to
+    if (!firebaseConfigured) return;
 
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
+    const unsubscribe = onIdTokenChanged(auth, async (user) => {
       setCurrentUser(user);
-      setLoading(false);
+
+      if (!user) {
+        setRole(null);
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+
+      try {
+        const tokenResult = await user.getIdTokenResult();
+        const userRole = tokenResult.claims.role;
+
+        setRole(
+          ['developer', 'reviewer', 'admin'].includes(userRole)
+            ? userRole
+            : null
+        );
+      } catch (error) {
+        console.error('Failed to retrieve user role:', error);
+        setRole(null);
+      } finally {
+        setLoading(false);
+      }
     });
+
     return unsubscribe;
   }, []);
 
   return (
-    <AuthContext.Provider value={{ currentUser, loading, firebaseReady: firebaseConfigured }}>
+    <AuthContext.Provider
+      value={{
+        currentUser,
+        role,
+        loading,
+        firebaseReady: firebaseConfigured,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
@@ -37,9 +63,12 @@ AuthProvider.propTypes = {
   children: PropTypes.node.isRequired,
 };
 
-/** Convenience hook — throws if used outside <AuthProvider>. */
 export function useAuth() {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used inside <AuthProvider>');
+
+  if (!ctx) {
+    throw new Error('useAuth must be used inside <AuthProvider>');
+  }
+
   return ctx;
 }

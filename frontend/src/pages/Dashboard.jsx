@@ -192,6 +192,101 @@ export default function Dashboard() {
         ))}
       </div>
 
+      {/* R3: 30-day quality dashboard */}
+      <div className="mb-5">
+        <h6 className="fw-semibold text-dark mb-3">
+          <i className="bi bi-activity me-2 text-primary"></i>
+          Repository Quality Overview
+        </h6>
+        <p className="text-secondary small">
+          Saved uploaded-project analysis history ? Last 30 days
+        </p>
+
+        <div className="row g-3 mb-4">
+          <div className="col-12 col-md-4">
+            <div className="card border-0 shadow-sm h-100">
+              <div className="card-body">
+                <div className="text-secondary small">Issues in last 30 days</div>
+                <div className="display-6 fw-bold text-danger">
+                  {stats?.quality_summary?.total_issues ?? 0}
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="col-12 col-md-4">
+            <div className="card border-0 shadow-sm h-100">
+              <div className="card-body">
+                <div className="text-secondary small">Projects analyzed</div>
+                <div className="display-6 fw-bold text-primary">
+                  {stats?.quality_summary?.projects?.length ?? 0}
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="col-12 col-md-4">
+            <div className="card border-0 shadow-sm h-100">
+              <div className="card-body">
+                <div className="text-secondary small">Hotspot files</div>
+                <div className="display-6 fw-bold text-warning">
+                  {stats?.quality_summary?.top_hotspot_files?.length ?? 0}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="row g-4">
+          <div className="col-12 col-lg-7">
+            <div className="card border-0 shadow-sm h-100">
+              <div className="card-body">
+                <h6 className="fw-semibold mb-3">Daily issue trend</h6>
+                {stats?.quality_summary?.daily_issues?.length ? (
+                  <div className="table-responsive">
+                    <table className="table table-sm align-middle mb-0">
+                      <thead><tr><th>Date</th><th className="text-end">Issues</th></tr></thead>
+                      <tbody>
+                        {stats.quality_summary.daily_issues.slice(-7).map((day) => (
+                          <tr key={day.date}>
+                            <td>{day.date}</td>
+                            <td className="text-end fw-semibold">{day.issues}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : <p className="text-secondary small mb-0">No saved analysis data for this period.</p>}
+              </div>
+            </div>
+          </div>
+
+          <div className="col-12 col-lg-5">
+            <div className="card border-0 shadow-sm h-100">
+              <div className="card-body">
+                <h6 className="fw-semibold mb-3">Top 5 hotspot files</h6>
+                {stats?.quality_summary?.top_hotspot_files?.length ? (
+                  <ol className="list-group list-group-numbered list-group-flush">
+                    {stats.quality_summary.top_hotspot_files.map((file, index) => (
+                      <li key={`${file.project_name}-${file.path}-${index}`}
+                          className="list-group-item px-0">
+                        <div className="fw-medium text-break">{file.path}</div>
+                        <div className="d-flex justify-content-between text-secondary small">
+                          <span>{file.project_name}</span>
+                          <span>{file.issues} issues</span>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                ) : <p className="text-secondary small mb-0">No hotspot data available yet.</p>}
+              </div>
+            </div>
+          </div>
+        </div>
+        <p className="text-secondary mt-2" style={{ fontSize: "0.75rem" }}>
+          Based on saved uploaded-project analyses. Results are limited to the latest 50 projects
+          and 50 analysis runs per project.
+        </p>
+      </div>
+
       {/* Recent reviews */}
       <div className="mb-5">
         <h6 className="fw-semibold text-dark mb-3">

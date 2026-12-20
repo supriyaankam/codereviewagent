@@ -19,7 +19,7 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from app.auth import require_authenticated_user
+from app.auth import require_authenticated_user, require_role
 from app.analyzers.language_analyzer import canonical_language, detect_source_language
 from app.analyzers.finding_identity import finding_identity
 from app.schemas import ReviewRequest, ReviewResponse
@@ -42,11 +42,10 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api", tags=["review"])
 
-
 @router.post("/review", response_model=ReviewResponse, status_code=201)
 def full_review(
     body: ReviewRequest,
-    authenticated_user: str = Depends(require_authenticated_user),
+    authenticated_user: str = Depends(require_role("developer", "admin")),
 ):
     """
     Submit code for a full review.
@@ -54,6 +53,7 @@ def full_review(
     Pipeline: static analysis → memory retrieval → team standards →
               AI review → Firestore persist → memory storage → response.
     """
+
     if body.user_id != authenticated_user:
         raise HTTPException(status_code=403, detail="You may only submit reviews for your own account.")
     if not body.code.strip():
