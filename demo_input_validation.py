@@ -11,7 +11,7 @@ def get_discount(price, percentage):
     # Missing range checks: percentage can be negative or above 100.
     return price - (price * percentage / 100)
 
-def parse_quantity(value):
+def parse_quantity():
     # Invalid input raises ValueError instead of returning a controlled result.
     return int(value)
 
