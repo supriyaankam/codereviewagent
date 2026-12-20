@@ -24,6 +24,7 @@ from app.services.ai_reviewer import (
     _gemini_response_schema,
     _grounding_retry_guidance,
     _rate_limit_retry_seconds,
+    _static_risk,
     _parse_response,
     run_ai_review,
     test_gemini_connection,
@@ -48,8 +49,8 @@ class AIReviewerResponseTests(unittest.TestCase):
             "issues": [{
                 "severity": "warning",
                 "category": "quality",
-                "title": "Repeated logic",
-                "explanation": "The same operation is repeated.",
+                "title": "Repeated use of `value`",
+                "explanation": "The `value` identifier is reused.",
                 "recommendation": "Extract a helper.",
                 "line": 4,
                 "source": "ai",
@@ -210,7 +211,7 @@ class AIReviewerResponseTests(unittest.TestCase):
         self.assertNotIn("additional_properties", keys)
 
     def test_groq_rate_limit_uses_gemini(self):
-        body = {"error": {"message": "rate limited"}}
+        body = {"error": {"message": "Rate limit reached for requests per minute (RPM)."}}
         response = httpx.Response(
             429,
             request=httpx.Request("POST", "https://api.groq.com"),
@@ -526,7 +527,7 @@ class AIReviewerResponseTests(unittest.TestCase):
 
         self.assertTrue(result["ai_available"])
         self.assertEqual(result["summary"], self.valid_payload["summary"])
-        self.assertEqual(result["issues"][0]["title"], "Repeated logic")
+        self.assertEqual(result["issues"][0]["title"], "Repeated use of `value`")
         request = client.chat.completions.create.call_args.kwargs
         response_format = request["response_format"]
         self.assertEqual(request["model"], "openai/gpt-oss-120b")
@@ -608,7 +609,7 @@ class AIReviewerResponseTests(unittest.TestCase):
         result, client = self._run([response])
 
         self.assertTrue(result["ai_available"])
-        self.assertEqual(result["issues"][0]["title"], "Repeated logic")
+        self.assertEqual(result["issues"][0]["title"], "Repeated use of `value`")
         client.chat.completions.create.assert_called_once()
 
     def test_malformed_response_retries_then_accepts_valid_json(self):
@@ -618,7 +619,7 @@ class AIReviewerResponseTests(unittest.TestCase):
         ])
 
         self.assertTrue(result["ai_available"])
-        self.assertEqual(result["issues"][0]["title"], "Repeated logic")
+        self.assertEqual(result["issues"][0]["title"], "Repeated use of `value`")
         self.assertEqual(client.chat.completions.create.call_count, 2)
 
     def test_malformed_responses_fall_back_only_to_static_findings(self):
@@ -1192,6 +1193,89 @@ class AIReviewerResponseTests(unittest.TestCase):
         self.assertEqual(result["issues"], [])
         self.assertIn("HTTP 400", result["fallback_reason"])
 
+    def test_daily_groq_quotas_preserve_static_findings_without_calling_gemini(self):
+        for quota, message, code in (
+            ("RPD", "requests per day (RPD)", "rate_limit_rpd"),
+            ("TPD", "tokens per day (TPD)", "rate_limit_tpd"),
+        ):
+            with self.subTest(quota=quota):
+                body = {"error": {"message": f"Rate limit reached for {message}.", "code": code}}
+                response = httpx.Response(
+                    429,
+                    request=httpx.Request("POST", "https://api.groq.com"),
+                    headers={"retry-after": "86400"},
+                    json=body,
+                )
+                error = RateLimitError("rate limited", response=response, body=body)
+                gemini = self._gemini_client(json.dumps(self.valid_payload))
+
+                result, groq = self._run_with_groq_error(
+                    error,
+                    gemini,
+                    static_issues=[self.static_issue],
+                )
+
+                self.assertFalse(result["ai_available"])
+                self.assertEqual(result["static_issues"], [self.static_issue])
+                self.assertEqual(result["failure_category"], "rate_limited")
+                self.assertIsNotNone(result["retry_after_at"])
+                self.assertEqual(groq.chat.completions.create.call_count, 1)
+                gemini.models.generate_content.assert_not_called()
+
+    def test_gemini_http_503_preserves_static_findings_and_sanitizes_error(self):
+        gemini = self._gemini_client("")
+        gemini.models.generate_content.side_effect = ClientError(
+            503,
+            {"error": {"code": 503, "status": "UNAVAILABLE", "message": "service unavailable"}},
+        )
+        groq_error = APIError(
+            "service unavailable",
+            httpx.Request("POST", "https://api.groq.com"),
+            body=None,
+        )
+
+        with (
+            patch("app.services.ai_reviewer._get_client") as get_groq,
+            patch("app.services.ai_reviewer._get_gemini_client", return_value=gemini),
+            self.assertLogs("app.services.ai_reviewer", level="ERROR") as logs,
+        ):
+            get_groq.return_value.chat.completions.create.side_effect = groq_error
+            result = run_ai_review(
+                code="value = 1\n",
+                language="python",
+                project_name="test-project",
+                static_issues=[self.static_issue],
+            )
+
+        diagnostic = "\n".join(logs.output)
+        self.assertFalse(result["ai_available"])
+        self.assertEqual(result["static_issues"], [self.static_issue])
+        self.assertEqual(result["failure_category"], "gemini_service_unavailable")
+        self.assertIn("http_status=503", diagnostic)
+        self.assertIn("provider_category=service_unavailable", diagnostic)
+        gemini.models.generate_content.assert_called_once()
+
+    def test_static_risk_normalizes_all_severity_aliases(self):
+        cases = (
+            ("critical", "critical"),
+            ("error", "high"),
+            ("high", "high"),
+            ("warning", "medium"),
+            ("medium", "medium"),
+            ("info", "info"),
+            ("low", "info"),
+        )
+        for severity, expected in cases:
+            with self.subTest(severity=severity):
+                self.assertEqual(
+                    _static_risk([{"severity": severity}]),
+                    expected,
+                )
+        self.assertEqual(
+            _static_risk([{"severity": "low"}, {"severity": "high"}]),
+            "high",
+        )
+
     def test_json_validate_failed_retries_with_required_fields_then_preserves_static_findings(self):
         body = {
             "error": {
@@ -1316,11 +1400,64 @@ class AIReviewerResponseTests(unittest.TestCase):
         self.assertEqual(result["failure_category"], "response_ungrounded")
         self.assertEqual(client.chat.completions.create.call_count, 2)
 
+    def test_ai_only_finding_without_an_identifier_is_rejected(self):
+        payload = deepcopy(self.valid_payload)
+        payload["issues"][0].update(
+            title="Potential issue",
+            explanation="This code could be problematic.",
+            line=1,
+        )
+
+        with self.assertRaises(_InvalidAIResponse) as caught:
+            _parse_response(
+                json.dumps(payload),
+                [],
+                "value = 1\nsecond = 2\nthird = 3\ncall(value)\n",
+                "python",
+            )
+
+        self.assertEqual(caught.exception.reason, "ungrounded")
+        self.assertEqual(
+            caught.exception.detail,
+            "no_referenced_identifier_in_finding",
+        )
+
+    def test_unavailable_parser_rejects_ai_findings_but_preserves_static_results(self):
+        client = Mock()
+        client.chat.completions.create.return_value = _completion(
+            json.dumps(self.valid_payload)
+        )
+        with (
+            patch("app.services.ai_reviewer._get_client", return_value=client),
+            patch("app.services.ai_reviewer._get_gemini_client") as get_gemini,
+            patch(
+                "app.services.ai_reviewer.source_identifiers_by_line",
+                return_value=None,
+            ),
+        ):
+            result = run_ai_review(
+                code="value = 1\n",
+                language="unsupported",
+                project_name="test-project",
+                static_issues=[self.static_issue],
+            )
+
+        self.assertFalse(result["ai_available"])
+        self.assertEqual(result["issues"], [])
+        self.assertEqual(result["static_issues"], [self.static_issue])
+        self.assertEqual(
+            result["failure_category"],
+            "response_source_parser_unavailable",
+        )
+        client.chat.completions.create.assert_called_once()
+        get_gemini.assert_not_called()
+
     def test_ai_finding_must_ground_referenced_symbols_on_its_cited_line(self):
         payload = {
             **self.valid_payload,
             "issues": [{
                 **self.valid_payload["issues"][0],
+                "title": "Review of `safe`",
                 "line": 2,
                 "explanation": "The call to `safe` on this line is invalid.",
             }],
@@ -1843,8 +1980,8 @@ class AIReviewerResponseTests(unittest.TestCase):
             with self.subTest(language=language):
                 payload = deepcopy(self.valid_payload)
                 payload["issues"][0].update(
-                    title="Hard-coded `admin` role",
-                    explanation="The `admin` literal is checked against the role here.",
+                    title="Hard-coded `admin` value in `role`",
+                    explanation="The `role` identifier is compared with the `admin` literal here.",
                     line=line,
                 )
 
@@ -1852,19 +1989,20 @@ class AIReviewerResponseTests(unittest.TestCase):
 
                 self.assertEqual(
                     result["issues"][0]["title"],
-                    "Hard-coded `admin` role",
+                    "Hard-coded `admin` value in `role`",
                 )
 
     def test_string_literal_elsewhere_does_not_anchor_an_ai_finding(self):
         code = (
             'role = "admin"\n'
+            "active = 1\n"
             "if active:\n"
             "    process(role)\n"
         )
         payload = deepcopy(self.valid_payload)
         payload["issues"][0].update(
-            title="Hard-coded `admin` role",
-            explanation="The `admin` literal is unsafe.",
+            title="Hard-coded `admin` value in `role`",
+            explanation="The `role` identifier uses an unsafe `admin` literal.",
             line=2,
         )
 
@@ -1975,7 +2113,7 @@ class AIReviewerResponseTests(unittest.TestCase):
             )
 
         self.assertTrue(result["ai_available"])
-        self.assertEqual(result["issues"][0]["title"], "Repeated logic")
+        self.assertEqual(result["issues"][0]["title"], "Repeated use of `value`")
         self.assertEqual(client.chat.completions.create.call_count, 2)
         retry_prompt = client.chat.completions.create.call_args_list[1].kwargs["messages"][1]["content"]
         self.assertIn("could not be grounded", retry_prompt)
@@ -2015,10 +2153,16 @@ class AIReviewerResponseTests(unittest.TestCase):
         self.assertEqual(result["failure_category"], "response_ungrounded")
 
     def test_truncated_first_response_retries_with_compact_output_guidance(self):
+        payload = deepcopy(self.valid_payload)
+        payload["issues"][0].update(
+            title="Use of `left` and `right`",
+            explanation="The `left` and `right` parameters are added here.",
+            line=4,
+        )
         client = Mock()
         client.chat.completions.create.side_effect = [
             _completion('{"overall_risk":"medium"', finish_reason="length"),
-            _completion(json.dumps(self.valid_payload)),
+            _completion(json.dumps(payload)),
         ]
         with patch("app.services.ai_reviewer._get_client", return_value=client):
             with self.assertLogs("app.services.ai_reviewer", level="WARNING") as logs:

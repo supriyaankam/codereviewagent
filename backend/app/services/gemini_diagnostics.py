@@ -78,6 +78,8 @@ def _error_category(http_status: Any, provider_code: str, message: Any) -> str:
         return "authentication"
     if http_status == 403 or status == "PERMISSION_DENIED":
         return "permission_or_authentication"
+    if http_status in {500, 502, 503, 504}:
+        return "service_unavailable"
     if (
         status in {"MODEL_NOT_FOUND", "MODEL_NOT_SUPPORTED"}
         or (

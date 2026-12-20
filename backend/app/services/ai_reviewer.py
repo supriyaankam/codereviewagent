@@ -313,18 +313,22 @@ def _rate_limit_diagnostics(exc: RateLimitError) -> tuple[Any, str, str, dict[st
         code = code.lower()
 
     message = error_body.get("message")
-    normalized_message = message.lower() if isinstance(message, str) else ""
+    quota_text = " ".join(
+        value.lower().replace("_", " ")
+        for value in (code, error_body.get("type"), error_body.get("param"), message)
+        if isinstance(value, str)
+    )
     quota_patterns = (
-        (("requests per minute", "request per minute", "rpm"), "RPM"),
-        (("requests per day", "request per day", "rpd"), "RPD"),
-        (("tokens per minute", "token per minute", "tpm"), "TPM"),
-        (("tokens per day", "token per day", "tpd"), "TPD"),
+        (r"\brequests?\s*(?:per|/)\s*day\b|\bdaily\s+requests?\b|\brpd\b", "RPD"),
+        (r"\btokens?\s*(?:per|/)\s*day\b|\bdaily\s+tokens?\b|\btpd\b", "TPD"),
+        (r"\brequests?\s*(?:per|/)\s*minute\b|\brpm\b", "RPM"),
+        (r"\btokens?\s*(?:per|/)\s*minute\b|\btpm\b", "TPM"),
     )
     quota = next(
         (
             label
-            for phrases, label in quota_patterns
-            if any(phrase in normalized_message for phrase in phrases)
+            for pattern, label in quota_patterns
+            if re.search(pattern, quota_text)
         ),
         "unspecified",
     )
@@ -428,7 +432,7 @@ def _parse_retry_delay(value: str) -> int | None:
             if retry_at.tzinfo is None:
                 retry_at = retry_at.replace(tzinfo=timezone.utc)
             seconds = (retry_at - datetime.now(timezone.utc)).total_seconds()
-    if not math.isfinite(seconds):
+    if not math.isfinite(seconds) or seconds > 7 * 24 * 60 * 60:
         return None
     return max(1, math.ceil(seconds))
 
@@ -632,6 +636,12 @@ def _run_gemini_review(
                 exc.detail or "-",
                 attempt,
             )
+            if exc.detail == "source_parser_unavailable":
+                return _fallback(
+                    "AI-only findings could not be verified because source parsing is unavailable.",
+                    static_issues,
+                    "response_source_parser_unavailable",
+                )
             if attempt < MAX_RESPONSE_ATTEMPTS:
                 if exc.reason == "truncated":
                     guidance = (
@@ -717,7 +727,24 @@ def run_ai_review(
         code, language, project_name, static_issues,
         team_standards, memory_experiences,
     )
-    client = _get_client()
+    try:
+        client = _get_client()
+    except Exception as exc:  # noqa: BLE001
+        logger.error(
+            "[groq] client initialization failed  error_type=%s",
+            type(exc).__name__,
+        )
+        return _run_gemini_review(
+            prompt,
+            code,
+            language,
+            static_issues,
+            _fallback(
+                "Groq client could not be initialized.",
+                static_issues,
+                "client_initialization",
+            ),
+        )
     if client is None:
         return _run_gemini_review(
             prompt,
@@ -857,6 +884,12 @@ def run_ai_review(
                     len(raw),
                     attempt,
                 )
+                if exc.detail == "source_parser_unavailable":
+                    return _fallback(
+                        "AI-only findings could not be verified because source parsing is unavailable.",
+                        static_issues,
+                        "response_source_parser_unavailable",
+                    )
                 if attempt < MAX_RESPONSE_ATTEMPTS:
                     retry_guidance = (
                         "The previous response was truncated. Keep the summary under 2 sentences, "
@@ -938,34 +971,62 @@ def run_ai_review(
     except RateLimitError as exc:
         status_code, provider_error, quota, headers = _rate_limit_diagnostics(exc)
         retry_seconds = _rate_limit_retry_seconds(headers)
+        retry_after_at = (
+            (datetime.now(timezone.utc) + timedelta(seconds=retry_seconds)).isoformat()
+            if retry_seconds is not None
+            else None
+        )
+
         logger.error(
-            "[groq] rate limit exceeded  status=%s  provider_error=%s  quota=%s  headers=%s",
+            "[groq] rate limit exceeded  status=%s  provider_error=%s  "
+            "quota=%s  headers=%s",
             status_code,
             provider_error,
             quota,
             headers,
         )
+
         retry_message = (
             f" Retry after approximately {retry_seconds} seconds."
             if retry_seconds is not None
             else " Please try again after the provider's limit resets."
         )
-        return _run_gemini_review(
+
+        groq_fallback = _fallback(
+            f"Groq rate limit reached.{retry_message}",
+            static_issues,
+            "rate_limited",
+            retry_after_at=retry_after_at,
+        )
+        fallback_to_gemini = (
+            quota in {"RPM", "TPM"}
+            or (
+                quota == "unspecified"
+                and retry_seconds is not None
+                and retry_seconds <= 60
+            )
+        )
+        if not fallback_to_gemini:
+            logger.warning(
+                "[groq] skipping Gemini fallback after rate limit; "
+                "preserving static analysis findings."
+            )
+            return groq_fallback
+
+        logger.warning(
+            "[groq] temporary rate limit  quota=%s  trying Gemini fallback",
+            quota,
+        )
+        result = _run_gemini_review(
             prompt,
             code,
             language,
             static_issues,
-            _fallback(
-                f"Groq rate limit reached.{retry_message}",
-                static_issues,
-                "rate_limited",
-                retry_after_at=(
-                    (datetime.now(timezone.utc) + timedelta(seconds=retry_seconds)).isoformat()
-                    if retry_seconds is not None
-                    else None
-                ),
-            ),
+            groq_fallback,
         )
+        if retry_after_at is not None:
+            result["retry_after_at"] = retry_after_at
+        return result
     except APITimeoutError:
         logger.error("[groq] request timed out")
         return _run_gemini_review(
@@ -1248,6 +1309,14 @@ def _grounding_retry_guidance(error: _InvalidAIResponse) -> str:
     issue_label = str(error.issue_index) if error.issue_index is not None else "unknown"
     line_label = str(error.cited_line) if error.cited_line is not None else "unknown"
     condition = error.detail or "unresolved grounding condition"
+    if condition == "no_referenced_identifier_in_finding":
+        return (
+            "The previous finding did not name an identifier that exists in the source "
+            f"(issue index {issue_label}, cited line {line_label}). Include an exact, "
+            "backtick-quoted variable, function, class, or property name from the relevant "
+            "parsed statement in the title or explanation. If no such identifier directly "
+            "supports the finding, omit it. Return one complete JSON object."
+        )
     if condition == "cited_line_blank":
         if error.citation_line_candidates:
             candidate_lines = ", ".join(
@@ -1405,6 +1474,23 @@ def _parse_response(
         })
 
     identifiers_by_line = source_identifiers_by_line(language, code)
+    ai_only_issues = [
+        (issue_index, issue)
+        for issue_index, issue in enumerate(issues)
+        if not any(
+            findings_equivalent(issue, static_issue)
+            for static_issue in static_issues
+        )
+    ]
+    if ai_only_issues and identifiers_by_line is None:
+        issue_index, issue = ai_only_issues[0]
+        raise _InvalidAIResponse(
+            "ungrounded",
+            field=f"issues[{issue_index}]",
+            detail="source_parser_unavailable",
+            issue_index=issue_index,
+            cited_line=issue["line"],
+        )
     identifiers = (
         {
             identifier
@@ -1416,12 +1502,7 @@ def _parse_response(
     )
     if identifiers_by_line is not None and identifiers is not None:
         string_words_by_line = _source_string_words_by_line(language, code)
-        for issue_index, issue in enumerate(issues):
-            if any(
-                findings_equivalent(issue, static_issue)
-                for static_issue in static_issues
-            ):
-                continue
+        for issue_index, issue in ai_only_issues:
             diagnostics = _issue_grounding_diagnostics(
                 issue,
                 code,
@@ -1580,7 +1661,10 @@ def _issue_grounding_diagnostics(
         reference for reference in (
             explicit_references | call_references | styled_references
         )
-        if reference.lower() not in _NON_SYMBOL_REFERENCES
+        if (
+            reference.lower() not in _NON_SYMBOL_REFERENCES
+            or reference in identifiers
+        )
     }
     string_words_by_line = string_words_by_line or {}
     all_string_words = {
@@ -1595,12 +1679,8 @@ def _issue_grounding_diagnostics(
             and reference in all_string_words
         )
     }
-    line_string_words = string_words_by_line.get(line, set())
-    line_anchor_exists = (
-        not references
-        or bool(references.intersection(line_identifiers))
-        or bool(literal_references.intersection(line_string_words))
-    )
+    has_source_identifier = bool(references.intersection(identifiers))
+    line_anchor_exists = bool(references.intersection(line_identifiers))
     citation_line_candidates: list[int] = []
     if (
         line_exists
@@ -1626,12 +1706,9 @@ def _issue_grounding_diagnostics(
                 ):
                     continue
                 candidate_anchor = (
-                    bool(references.intersection(
-                        identifiers_by_line.get(candidate_line, set())
-                    ))
-                    or bool(
-                        literal_references.intersection(
-                            string_words_by_line.get(candidate_line, set())
+                    bool(
+                        references.intersection(
+                            identifiers_by_line.get(candidate_line, set())
                         )
                     )
                 )
@@ -1659,8 +1736,12 @@ def _issue_grounding_diagnostics(
         failure_condition = "cited_line_out_of_range"
     elif not line_has_code:
         failure_condition = "cited_line_blank"
+    elif not references:
+        failure_condition = "no_referenced_identifier_in_finding"
     elif missing_references:
         failure_condition = "referenced_identifier_not_in_source"
+    elif not has_source_identifier:
+        failure_condition = "no_referenced_identifier_in_finding"
     elif not line_anchor_exists:
         failure_condition = "no_referenced_identifier_on_cited_line"
     else:
@@ -1668,7 +1749,7 @@ def _issue_grounding_diagnostics(
 
     return {
         "line_exists": line_exists,
-        "references_exist": not missing_references,
+        "references_exist": not missing_references and has_source_identifier,
         "reference_count": len(references),
         "line_anchor_exists": line_anchor_exists,
         "failure_condition": failure_condition,
@@ -1696,9 +1777,9 @@ def _static_risk(static_issues: list[dict]) -> str | None:
     severities = {str(issue.get("severity") or "").lower() for issue in static_issues}
     if "critical" in severities:
         return "critical"
-    if "error" in severities:
+    if severities.intersection({"error", "high"}):
         return "high"
-    if "warning" in severities:
+    if severities.intersection({"warning", "medium"}):
         return "medium"
     if severities:
         return "info"
