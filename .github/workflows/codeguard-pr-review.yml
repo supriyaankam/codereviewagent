@@ -58,6 +58,8 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CODEGUARD_REVIEW_INGEST_URL: ${{ secrets.CODEGUARD_REVIEW_INGEST_URL }}
+          CODEGUARD_REVIEW_INGEST_SECRET: ${{ secrets.CODEGUARD_REVIEW_INGEST_SECRET }}
           LOG_LEVEL: INFO
         run: |
           python backend/scripts/github_pr_runner.py

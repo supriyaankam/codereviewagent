@@ -97,6 +97,7 @@ def review_changed_files(
     """
 
     inline_comments: list[dict[str, Any]] = []
+    persisted_findings: list[dict[str, Any]] = []
     score_inputs: list[dict[str, Any]] = []
     file_reports: list[dict[str, Any]] = []
 
@@ -202,6 +203,11 @@ def review_changed_files(
                     inline_comments.append(
                         _make_inline_comment(path, issue, "Static")
                     )
+                    persisted_findings.append({
+                        **issue,
+                        "file_path": path,
+                        "source": "static",
+                    })
 
             # High-confidence AI findings are posted only on changed lines.
             for issue in accepted_ai_issues:
@@ -211,6 +217,11 @@ def review_changed_files(
                     inline_comments.append(
                         _make_inline_comment(path, issue, "AI")
                     )
+                    persisted_findings.append({
+                        **issue,
+                        "file_path": path,
+                        "source": "ai",
+                    })
 
             totals["files_analyzed"] += 1
             totals["static_findings"] += len(static_issues)
@@ -257,6 +268,7 @@ def review_changed_files(
         "project_name": project_name,
         "files": file_reports,
         "inline_comments": inline_comments,
+        "persisted_findings": persisted_findings,
         "quality_score": quality_score,
         "totals": totals,
         "severity_counts": severity_counts,

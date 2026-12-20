@@ -32,6 +32,9 @@ from firebase_admin import credentials, firestore
 from google.api_core.datetime_helpers import DatetimeWithNanoseconds
 from google.cloud.firestore_v1 import LastUpdateOption, SERVER_TIMESTAMP
 
+from app.analyzers.finding_identity import finding_identity
+from app.services.repository_dashboard import aggregate_repository_findings
+
 logger = logging.getLogger(__name__)
 
 # ── Initialise Firebase Admin SDK (once) ─────────────────────────────────────
@@ -201,6 +204,236 @@ DELETED_CODE_REVIEWS = "deleted_code_reviews"
 REVIEW_ISSUES  = "review_issues"
 FEEDBACK       = "feedback"
 TEAM_STANDARDS = "team_standards"
+GITHUB_REPOSITORIES = "github_repositories"
+GITHUB_REVIEW_FINDINGS = "github_review_findings"
+
+
+def _github_repository_document_id(user_id: str, repository_id: str) -> str:
+    value = f"{user_id}:{repository_id}".encode("utf-8")
+    return hashlib.sha256(value).hexdigest()
+
+
+def link_github_repository(
+    user_id: str,
+    repository_id: str,
+    full_name: str,
+) -> dict[str, str]:
+    """Associate a verified GitHub repository with its authenticated owner."""
+    normalized_id = str(repository_id).strip()
+    normalized_name = str(full_name).strip()
+    if not normalized_id or not normalized_name:
+        raise ValueError("A repository ID and full name are required.")
+
+    document_id = _github_repository_document_id(user_id, normalized_id)
+    get_db().collection(GITHUB_REPOSITORIES).document(document_id).set({
+        "owner_id": user_id,
+        "repository_id": normalized_id,
+        "full_name": normalized_name,
+        "linked_at": SERVER_TIMESTAMP,
+    })
+    return {
+        "repository_id": normalized_id,
+        "full_name": normalized_name,
+    }
+
+
+def get_linked_github_repositories(user_id: str) -> list[dict[str, Any]]:
+    documents = (
+        get_db()
+        .collection(GITHUB_REPOSITORIES)
+        .where("owner_id", "==", user_id)
+        .stream()
+    )
+    repositories = [_doc_to_dict(document) for document in documents]
+    repositories.sort(key=lambda item: str(item.get("full_name", "")).casefold())
+    return repositories
+
+
+def record_github_review_findings(
+    *,
+    repository_id: str,
+    full_name: str,
+    review_id: str,
+    reviewed_at: datetime,
+    pull_number: int,
+    head_sha: str,
+    findings: list[dict[str, Any]],
+) -> int:
+    """Persist trusted PR-review findings for users who linked the repository."""
+    db = get_db()
+    repository_id = str(repository_id).strip()
+    review_id = str(review_id).strip()
+    if not repository_id or not review_id:
+        raise ValueError("A repository ID and review ID are required.")
+
+    links = (
+        db.collection(GITHUB_REPOSITORIES)
+        .where("repository_id", "==", repository_id)
+        .stream()
+    )
+    owners = [
+        str((document.to_dict() or {}).get("owner_id", "")).strip()
+        for document in links
+    ]
+    owners = [owner for owner in owners if owner]
+
+    unique_findings: dict[tuple[Any, ...], dict[str, Any]] = {}
+    for finding in findings:
+        if not isinstance(finding, dict):
+            continue
+        path = str(finding.get("file_path", finding.get("path", ""))).strip()
+        identity = finding_identity(finding, file_path=path)
+        if path and identity is not None:
+            unique_findings.setdefault(identity, finding)
+
+    stored = 0
+    for owner_id in owners:
+        for identity, finding in unique_findings.items():
+            path = str(finding.get("file_path", finding.get("path", ""))).strip()
+            payload = {
+                "owner_id": owner_id,
+                "repository_id": repository_id,
+                "repository_name": full_name,
+                "review_id": review_id,
+                "pull_number": pull_number,
+                "head_sha": head_sha,
+                "file_path": path.replace("\\", "/"),
+                "rule_id": str(finding.get("rule_id", finding.get("rule", "")) or ""),
+                "issue_id": str(finding.get("issue_id", "") or ""),
+                "title": str(finding.get("title", "") or ""),
+                "description": str(
+                    finding.get("description", finding.get("explanation", "")) or ""
+                ),
+                "severity": str(finding.get("severity", "unknown") or "unknown"),
+                "category": str(finding.get("category", "") or ""),
+                "line": finding.get("line", finding.get("line_number", 0)),
+                "end_line": finding.get("end_line", 0),
+                "column": finding.get("column", 0),
+                "end_column": finding.get("end_column", 0),
+                "source": str(finding.get("source", finding.get("analyzer", "")) or ""),
+                "created_at": reviewed_at,
+            }
+            identity_payload = json.dumps(
+                [owner_id, repository_id, review_id, identity],
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )
+            document_id = hashlib.sha256(identity_payload.encode("utf-8")).hexdigest()
+            db.collection(GITHUB_REVIEW_FINDINGS).document(document_id).set(payload)
+            stored += 1
+    return stored
+
+
+def get_linked_github_finding(
+    *,
+    user_id: str,
+    repository_id: str,
+    pull_number: int,
+    head_sha: str,
+    file_path: str,
+    selected_finding: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Resolve a user's selection to a finding persisted from a trusted PR review."""
+    selected_identity = finding_identity(
+        selected_finding,
+        file_path=file_path,
+    )
+    if selected_identity is None:
+        return None
+
+    matches = [
+        finding
+        for finding in get_linked_github_findings(
+            user_id=user_id,
+            repository_id=repository_id,
+            pull_number=pull_number,
+            head_sha=head_sha,
+        )
+        if str(finding.get("file_path", "")).replace("\\", "/")
+        == file_path.replace("\\", "/")
+        and finding_identity(finding, file_path=file_path) == selected_identity
+    ]
+
+    if not matches:
+        return None
+    matches.sort(
+        key=lambda item: _as_utc_datetime(item.get("created_at"))
+        or datetime.min.replace(tzinfo=timezone.utc),
+        reverse=True,
+    )
+    return matches[0]
+
+
+def get_linked_github_findings(
+    *,
+    user_id: str,
+    repository_id: str,
+    pull_number: int,
+    head_sha: str,
+) -> list[dict[str, Any]]:
+    """List selectable findings persisted for an owned repository and exact PR head."""
+    if not any(
+        str(repository.get("repository_id")) == str(repository_id)
+        for repository in get_linked_github_repositories(user_id)
+    ):
+        return []
+
+    documents = (
+        get_db()
+        .collection(GITHUB_REVIEW_FINDINGS)
+        .where("owner_id", "==", user_id)
+        .stream()
+    )
+    findings = []
+    for document in documents:
+        finding = _doc_to_dict(document)
+        if (
+            str(finding.get("repository_id")) == str(repository_id)
+            and finding.get("pull_number") == pull_number
+            and str(finding.get("head_sha", "")).lower() == head_sha.lower()
+        ):
+            findings.append(finding)
+    findings.sort(
+        key=lambda item: (
+            str(item.get("file_path", "")).casefold(),
+            item.get("line", 0) if isinstance(item.get("line"), int) else 0,
+            str(item.get("title", "")).casefold(),
+        )
+    )
+    return findings[:500]
+
+
+def get_repository_dashboard_stats(
+    user_id: str,
+    repository_id: str | None = None,
+    *,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    all_repositories = get_linked_github_repositories(user_id)
+    repositories = all_repositories
+    if repository_id is not None:
+        repositories = [
+            repository
+            for repository in repositories
+            if str(repository.get("repository_id")) == str(repository_id)
+        ]
+
+    documents = (
+        get_db()
+        .collection(GITHUB_REVIEW_FINDINGS)
+        .where("owner_id", "==", user_id)
+        .stream()
+    )
+    findings = [_doc_to_dict(document) for document in documents]
+    result = aggregate_repository_findings(repositories, findings, now=now)
+    result["available_repositories"] = [
+        {
+            "repository_id": str(repository.get("repository_id", "")),
+            "repository_name": str(repository.get("full_name") or ""),
+        }
+        for repository in all_repositories
+    ]
+    return result
 
 REVIEW_PAGE_SIZE = 10
 _FIRESTORE_BATCH_MAX_WRITES = 500

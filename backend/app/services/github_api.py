@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 GITHUB_API_BASE = "https://api.github.com"
 API_VERSION = "2022-11-28"
 MAX_FILE_BYTES = 1_000_000
+VERIFICATION_WORKFLOW_FILE = "codeguard-r3-verify.yml"
 
 
 class GitHubAPIError(RuntimeError):
@@ -76,14 +77,54 @@ class GitHubClient:
                 return json.loads(response_data.decode("utf-8"))
 
         except HTTPError as exc:
+            # Read GitHub's response body to identify the actual failure.
+            try:
+                error_body = exc.read().decode(
+                    "utf-8",
+                    errors="replace",
+                )
+                error_data = json.loads(error_body)
+
+                if isinstance(error_data, dict):
+                    error_message = error_data.get(
+                        "message",
+                        "No error message provided by GitHub.",
+                    )
+
+                    api_errors = error_data.get("errors")
+
+                    if api_errors:
+                        error_details = json.dumps(api_errors)
+                        error_message = (
+                            f"{error_message} Details: {error_details[:1000]}"
+                        )
+                else:
+                    error_message = "GitHub returned an unexpected error."
+
+            except (json.JSONDecodeError, AttributeError, OSError):
+                error_message = (
+                    "Unable to read GitHub error details."
+                )
+
+            request_id = (
+                exc.headers.get("X-GitHub-Request-Id", "unavailable")
+                if exc.headers
+                else "unavailable"
+            )
+
             logger.error(
-                "GitHub API returned HTTP %s for %s",
+                "GitHub API returned HTTP %s for %s %s. "
+                "Message: %s. Request ID: %s",
                 exc.code,
+                method.upper(),
                 endpoint,
+                error_message,
+                request_id,
             )
 
             raise GitHubAPIError(
-                f"GitHub API error {exc.code}."
+                f"GitHub API error {exc.code}: {error_message} "
+                f"(Request ID: {request_id})"
             ) from exc
 
         except (URLError, TimeoutError) as exc:
@@ -160,6 +201,102 @@ class GitHubClient:
 
         return result
 
+    def get_repository(
+        self,
+        owner: str,
+        repo: str,
+    ) -> dict[str, Any]:
+        endpoint = (
+            f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
+        )
+
+        result = self._request("GET", endpoint)
+
+        if not isinstance(result, dict):
+            raise GitHubAPIError("Invalid repository response.")
+
+        return result
+
+    def get_workflow(
+        self,
+        owner: str,
+        repo: str,
+        workflow_file: str = VERIFICATION_WORKFLOW_FILE,
+    ) -> dict[str, Any]:
+        endpoint = (
+            f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
+            f"/actions/workflows/{quote(workflow_file, safe='')}"
+        )
+
+        result = self._request("GET", endpoint)
+
+        if not isinstance(result, dict):
+            raise GitHubAPIError(
+                "Invalid GitHub Actions workflow response."
+            )
+
+        return result
+
+    def dispatch_workflow(
+        self,
+        owner: str,
+        repo: str,
+        workflow_file: str,
+        ref: str,
+        inputs: dict[str, str],
+    ) -> None:
+        endpoint = (
+            f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
+            f"/actions/workflows/{quote(workflow_file, safe='')}/dispatches"
+        )
+
+        self._request(
+            "POST",
+            endpoint,
+            {"ref": ref, "inputs": inputs},
+        )
+
+    def get_workflow_run_attempt(
+        self,
+        owner: str,
+        repo: str,
+        run_id: int,
+        attempt: int,
+    ) -> dict[str, Any]:
+        endpoint = (
+            f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
+            f"/actions/runs/{run_id}/attempts/{attempt}"
+        )
+
+        result = self._request("GET", endpoint)
+
+        if not isinstance(result, dict):
+            raise GitHubAPIError(
+                "Invalid GitHub Actions run response."
+            )
+
+        return result
+
+    def get_workflow_run(
+        self,
+        owner: str,
+        repo: str,
+        run_id: int,
+    ) -> dict[str, Any]:
+        endpoint = (
+            f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
+            f"/actions/runs/{run_id}"
+        )
+
+        result = self._request("GET", endpoint)
+
+        if not isinstance(result, dict):
+            raise GitHubAPIError(
+                "Invalid GitHub Actions run response."
+            )
+
+        return result
+
     def get_pull_request_files(
         self,
         owner: str,
@@ -183,6 +320,7 @@ class GitHubClient:
         """Retrieve text content at a specific Git commit."""
 
         safe_path = quote(path, safe="/")
+
         endpoint = (
             f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
             f"/contents/{safe_path}?ref={quote(ref, safe='')}"
@@ -336,6 +474,46 @@ class GitHubClient:
             )
 
         return result
+
+    def get_pull_request_review_comments(
+        self,
+        owner: str,
+        repo: str,
+        pull_number: int,
+    ) -> list[dict[str, Any]]:
+        endpoint = (
+            f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
+            f"/pulls/{pull_number}/comments"
+        )
+
+        return self._get_paginated(endpoint)
+
+    def delete_pull_request_review(
+        self,
+        owner: str,
+        repo: str,
+        pull_number: int,
+        review_id: int,
+    ) -> None:
+        endpoint = (
+            f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
+            f"/pulls/{pull_number}/reviews/{review_id}"
+        )
+
+        self._request("DELETE", endpoint)
+
+    def delete_pull_request_review_comment(
+        self,
+        owner: str,
+        repo: str,
+        comment_id: int,
+    ) -> None:
+        endpoint = (
+            f"/repos/{quote(owner, safe='')}/{quote(repo, safe='')}"
+            f"/pulls/comments/{comment_id}"
+        )
+
+        self._request("DELETE", endpoint)
 
     def create_issue_comment(
         self,

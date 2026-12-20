@@ -7,11 +7,17 @@ Reviews are published in batches to respect GitHub API limits.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 import logging
 import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 
 # Ensure the backend directory is available for app imports.
@@ -226,6 +232,145 @@ def publish_pull_request_review(
     return total_published
 
 
+def persist_review_findings(
+    pull_request: dict[str, Any],
+    head_sha: str,
+    review_result: dict[str, Any],
+) -> None:
+    """Send persisted inline findings to the authenticated backend endpoint."""
+
+    endpoint = os.getenv("CODEGUARD_REVIEW_INGEST_URL", "").strip()
+    secret = os.getenv("CODEGUARD_REVIEW_INGEST_SECRET", "").strip()
+
+    if not endpoint and not secret:
+        logger.info(
+            "Repository dashboard ingestion is not configured; "
+            "findings were not persisted."
+        )
+        return
+
+    if not endpoint or not secret:
+        raise RuntimeError(
+            "Both CODEGUARD_REVIEW_INGEST_URL and "
+            "CODEGUARD_REVIEW_INGEST_SECRET are required."
+        )
+
+    repository = pull_request.get("base", {}).get("repo", {})
+    repository_id = repository.get("id")
+    full_name = repository.get("full_name")
+    pull_number = pull_request.get("number")
+
+    run_id = os.getenv("GITHUB_RUN_ID", "").strip()
+    run_attempt = os.getenv("GITHUB_RUN_ATTEMPT", "1").strip()
+
+    if not isinstance(repository_id, (int, str)):
+        raise RuntimeError(
+            "GitHub did not provide repository identity for finding persistence."
+        )
+
+    if not isinstance(full_name, str):
+        raise RuntimeError(
+            "GitHub did not provide repository identity for finding persistence."
+        )
+
+    if (
+        isinstance(pull_number, bool)
+        or not isinstance(pull_number, int)
+        or pull_number <= 0
+    ):
+        raise RuntimeError(
+            "GitHub did not provide a valid pull request number."
+        )
+
+    if not run_id or not run_attempt.isdigit():
+        raise RuntimeError(
+            "GitHub workflow run identity is unavailable for finding persistence."
+        )
+
+    payload = {
+        "repository_id": str(repository_id),
+        "full_name": full_name,
+        "review_id": f"{run_id}:{run_attempt}",
+        "pull_number": pull_number,
+        "head_sha": head_sha,
+        "reviewed_at": (
+            datetime.now(timezone.utc)
+            .isoformat()
+            .replace("+00:00", "Z")
+        ),
+        "findings": review_result.get("persisted_findings", []),
+    }
+
+    body = json.dumps(
+        payload,
+        ensure_ascii=False,
+        separators=(",", ":"),
+        sort_keys=True,
+    ).encode("utf-8")
+
+    signature = hmac.new(
+        secret.encode("utf-8"),
+        body,
+        hashlib.sha256,
+    ).hexdigest()
+
+    request = Request(
+        endpoint,
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "X-CodeGuard-Signature": f"sha256={signature}",
+        },
+        method="POST",
+    )
+
+    try:
+        with urlopen(request, timeout=30) as response:
+            response_body = response.read()
+
+    except HTTPError as exc:
+        logger.error(
+            "Review-finding ingestion returned HTTP %s.",
+            exc.code,
+        )
+        raise RuntimeError(
+            f"Review-finding ingestion failed with HTTP {exc.code}."
+        ) from exc
+
+    except OSError:
+        # Includes socket.gaierror (DNS failure), connection errors,
+        # and socket-level timeout/network failures.
+        logger.warning(
+            "Review-finding ingestion could not reach the backend. "
+            "Skipping dashboard persistence; "
+            "GitHub review was already published."
+        )
+        return
+
+    try:
+        result = json.loads(response_body.decode("utf-8"))
+
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise RuntimeError(
+            "Review-finding ingestion returned an invalid response."
+        ) from exc
+
+    if (
+        not isinstance(result, dict)
+        or isinstance(result.get("stored_findings"), bool)
+        or not isinstance(result.get("stored_findings"), int)
+    ):
+        raise RuntimeError(
+            "Review-finding ingestion returned an invalid response."
+        )
+
+    logger.info(
+        "Persisted %s PR findings for repository ID %s.",
+        result["stored_findings"],
+        repository_id,
+    )
+
+
 def run_pull_request_review() -> None:
     """Fetch, analyze, and publish a GitHub pull request review."""
 
@@ -234,6 +379,7 @@ def run_pull_request_review() -> None:
 
     try:
         pull_number = int(pull_number_text)
+
     except ValueError as exc:
         raise RuntimeError(
             "PR_NUMBER must be an integer."
@@ -313,6 +459,12 @@ def run_pull_request_review() -> None:
         head_sha=head_sha,
         comments=comments,
         summary=summary,
+    )
+
+    persist_review_findings(
+        pull_request=pull_request,
+        head_sha=head_sha,
+        review_result=review_result,
     )
 
     logger.info(

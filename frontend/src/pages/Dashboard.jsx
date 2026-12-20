@@ -2,7 +2,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import PropTypes from 'prop-types';
 import { useAuth } from '../context/AuthContext';
-import { fetchDashboard as requestDashboard } from '../services/dashboardService';
+import {
+  fetchDashboard as requestDashboard,
+  fetchRepositoryDashboard,
+  linkDashboardRepository,
+} from '../services/dashboardService';
 
 const RISK_COLOR = {
   critical: 'danger',
@@ -54,6 +58,11 @@ export default function Dashboard() {
   const [stats, setStats]     = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState('');
+  const [repositoryStats, setRepositoryStats] = useState(null);
+  const [repositoryLoading, setRepositoryLoading] = useState(false);
+  const [repositoryError, setRepositoryError] = useState('');
+  const [repositoryName, setRepositoryName] = useState('');
+  const [selectedRepositoryId, setSelectedRepositoryId] = useState('');
 
   const fetchDashboard = useCallback(async () => {
     if (!currentUser) { setLoading(false); return; }
@@ -69,6 +78,33 @@ export default function Dashboard() {
   }, [currentUser]);
 
   useEffect(() => { fetchDashboard(); }, [fetchDashboard]);
+
+  const fetchRepositoryStats = useCallback(async () => {
+    if (!currentUser) { setRepositoryStats(null); return; }
+    setRepositoryLoading(true);
+    setRepositoryError('');
+    try {
+      setRepositoryStats(await fetchRepositoryDashboard(currentUser, selectedRepositoryId));
+    } catch (repositoryRequestError) {
+      setRepositoryError(repositoryRequestError.message || 'Could not load repository statistics.');
+    } finally {
+      setRepositoryLoading(false);
+    }
+  }, [currentUser, selectedRepositoryId]);
+
+  useEffect(() => { fetchRepositoryStats(); }, [fetchRepositoryStats]);
+
+  const handleLinkRepository = useCallback(async (event) => {
+    event.preventDefault();
+    setRepositoryError('');
+    try {
+      await linkDashboardRepository(currentUser, repositoryName);
+      setRepositoryName('');
+      await fetchRepositoryStats();
+    } catch (linkError) {
+      setRepositoryError(linkError.message || 'Could not link the GitHub repository.');
+    }
+  }, [currentUser, fetchRepositoryStats, repositoryName]);
 
   const statCards = [
     {
@@ -191,6 +227,136 @@ export default function Dashboard() {
           />
         ))}
       </div>
+
+      <section className="card border-0 shadow-sm mb-5">
+        <div className="card-body p-4">
+          <div className="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
+            <div>
+              <h6 className="fw-semibold text-dark mb-1">Repository findings</h6>
+              <p className="text-secondary small mb-0">
+                Persisted CodeGuard PR findings from the last 30 days (UTC).
+              </p>
+            </div>
+            <label className="small text-secondary">
+              Repository
+              <select
+                className="form-select form-select-sm mt-1"
+                value={selectedRepositoryId}
+                onChange={(event) => setSelectedRepositoryId(event.target.value)}
+                disabled={repositoryLoading}
+              >
+                <option value="">All linked repositories</option>
+                {(repositoryStats?.available_repositories || repositoryStats?.repositories || []).map((repository) => (
+                  <option key={repository.repository_id} value={repository.repository_id}>
+                    {repository.repository_name || repository.full_name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <form className="row g-2 align-items-end mb-3" onSubmit={handleLinkRepository}>
+            <div className="col-12 col-md-6">
+              <label htmlFor="github-repository-name" className="form-label small text-secondary mb-1">
+                Link a GitHub repository
+              </label>
+              <input
+                id="github-repository-name"
+                className="form-control form-control-sm"
+                value={repositoryName}
+                onChange={(event) => setRepositoryName(event.target.value)}
+                placeholder="owner/repository"
+                maxLength={200}
+              />
+            </div>
+            <div className="col-auto">
+              <button
+                type="submit"
+                className="btn btn-outline-primary btn-sm"
+                disabled={!currentUser || !repositoryName.trim() || repositoryLoading}
+              >
+                Link repository
+              </button>
+            </div>
+          </form>
+
+          {repositoryError && (
+            <div className="alert alert-danger small py-2" role="alert">{repositoryError}</div>
+          )}
+
+          {repositoryLoading ? (
+            <div className="text-secondary small">Loading repository findings…</div>
+          ) : repositoryStats && (
+            <>
+              <div className="d-flex flex-wrap gap-3 mb-3">
+                <span className="badge bg-primary-subtle text-primary">
+                  {repositoryStats.total_findings} findings
+                </span>
+                {Object.entries(repositoryStats.severity_counts || {}).map(([severity, count]) => (
+                  <span key={severity} className="small text-secondary text-capitalize">
+                    {severity}: {count}
+                  </span>
+                ))}
+              </div>
+
+              {repositoryStats.repositories?.length ? (
+                <div className="d-flex flex-column gap-4">
+                  {repositoryStats.repositories.map((repository) => (
+                    <section key={repository.repository_id}>
+                      <div className="d-flex flex-wrap gap-3 align-items-center mb-2">
+                        <strong className="small">{repository.repository_name}</strong>
+                        <span className="badge bg-primary-subtle text-primary">
+                          {repository.total_findings} findings
+                        </span>
+                        {Object.entries(repository.severity_counts || {}).map(([severity, count]) => (
+                          <span key={severity} className="small text-secondary text-capitalize">
+                            {severity}: {count}
+                          </span>
+                        ))}
+                      </div>
+                      {repository.hotspots?.length ? (
+                        <div className="table-responsive">
+                          <table className="table table-sm align-middle mb-0">
+                            <thead>
+                              <tr>
+                                <th>Hotspot file</th>
+                                <th className="text-end">Findings</th>
+                                <th>Severity counts</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {repository.hotspots.map((hotspot) => (
+                                <tr key={`${hotspot.repository_id}:${hotspot.file_path}`}>
+                                  <td><code>{hotspot.file_path}</code></td>
+                                  <td className="text-end">{hotspot.total_findings}</td>
+                                  <td className="small text-secondary">
+                                    {['critical', 'error', 'warning', 'info']
+                                      .filter((severity) => hotspot.severity_counts?.[severity])
+                                      .map((severity) => `${severity}: ${hotspot.severity_counts[severity]}`)
+                                      .join(' · ') || '—'}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      ) : (
+                        <p className="text-secondary small mb-0">No hotspot files in this 30-day window.</p>
+                      )}
+                    </section>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-secondary small mb-0">
+                  {repositoryStats.repositories?.length
+                    ? 'No persisted findings in this 30-day window.'
+                    : 'Link a repository to see its persisted PR findings.'}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      </section>
 
       {/* Recent reviews */}
       <div className="mb-5">
